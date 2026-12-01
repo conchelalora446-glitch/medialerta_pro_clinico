@@ -1,0 +1,3534 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <!-- Configuración de viewport móvil con soporte para áreas seguras (notch / barra de gestos) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2B8CBE">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>MediAlerta Pro — Sistema Clínico Integral (SQLite WASM)</title>
+
+  <!-- ========================================================================
+       MOTOR SQLITE EN WEBASSEMBLY (sql.js)
+       - Permite ejecutar una base de datos SQLite real en el navegador.
+       - Se combina con IndexedDB para persistir el archivo binario .sqlite
+         entre recargas y cierres del navegador (Offline First).
+       ======================================================================== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+
+  <style>
+    /* ==========================================================================
+       1. TOKENS DE DISEÑO Y PALETA VISUAL (ESTÉTICA DE MENÚ CLÍNICO AZUL CELESTE)
+       - Define variables CSS globales para modo claro y oscuro, garantizando
+         alto contraste, legibilidad geriátrica y consistencia cromática.
+       ========================================================================== */
+    :root {
+      --bg-canvas: #EAECEF;
+      --bg-surface: #FFFFFF;
+      --bg-surface-alt: #F8FAFC;
+
+      --text-primary: #1E293B;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+
+      /* Azul clínico característico de los botones modulares */
+      --tile-blue: #3498DB;
+      --tile-blue-hover: #2980B9;
+      --tile-blue-shadow: rgba(41, 128, 185, 0.25);
+
+      /* Paleta secundaria clínica (Teal / Verde azulado) */
+      --teal: #0D9488;
+      --teal-soft: #F0FDFA;
+      --teal-border: #5EEAD4;
+      --teal-text-soft: #115E59;
+
+      /* Estados semánticos clínicos */
+      --primary: #2563EB;
+      --primary-soft: #EFF6FF;
+      --primary-border: #93C5FD;
+      --primary-text-soft: #1E3A8A;
+
+      --success: #15803D;
+      --success-soft: #F0FDF4;
+      --success-border: #86EFAC;
+      --success-text-soft: #14532D;
+
+      --warning: #B45309;
+      --warning-soft: #FFFBEB;
+      --warning-border: #F59E0B;
+      --warning-text-soft: #78350F;
+
+      --danger: #DC2626;
+      --danger-hover: #B91C1C;
+      --danger-soft: #FEF2F2;
+      --danger-border: #FCA5A5;
+      --danger-text-soft: #7F1D1D;
+
+      /* Bordes, controles y elevación */
+      --border-subtle: #CBD5E1;
+      --border-strong: #94A3B8;
+      --outline-bg: #FFFFFF;
+      --outline-hover: #F1F5F9;
+
+      --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --shadow-tile: 0 3px 6px rgba(15, 23, 42, 0.12);
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+      /* Tokens explícitos para Modo Oscuro opcional */
+      --dark-bg-canvas: #0F172A;
+      --dark-bg-surface: #1E293B;
+      --dark-bg-surface-alt: #0F172A;
+      --dark-text-primary: #F8FAFC;
+      --dark-text-secondary: #E2E8F0;
+      --dark-text-muted: #94A3B8;
+      --dark-border-subtle: #334155;
+      --dark-border-strong: #475569;
+      --dark-outline-bg: #1E293B;
+      --dark-outline-hover: #334155;
+      --dark-primary-soft: rgba(52, 152, 219, 0.20);
+      --dark-primary-border: #3498DB;
+      --dark-primary-text-soft: #BAE6FD;
+      --dark-teal-soft: rgba(20, 184, 166, 0.20);
+      --dark-teal-border: #2DD4BF;
+      --dark-teal-text-soft: #CCFBF1;
+      --dark-success-soft: rgba(34, 197, 94, 0.20);
+      --dark-success-border: #4ADE80;
+      --dark-success-text-soft: #DCFCE7;
+      --dark-warning-soft: rgba(245, 158, 11, 0.22);
+      --dark-warning-border: #FBBF24;
+      --dark-warning-text-soft: #FEF3C7;
+      --dark-danger-soft: rgba(239, 68, 68, 0.22);
+      --dark-danger-border: #F87171;
+      --dark-danger-text-soft: #FEE2E2;
+
+      --radius-xl: 20px;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --transition-fast: 160ms ease;
+    }
+
+    /* Sobrescritura de tokens cuando el usuario activa el tema oscuro */
+    :root[data-theme="dark"] {
+      --bg-canvas: var(--dark-bg-canvas);
+      --bg-surface: var(--dark-bg-surface);
+      --bg-surface-alt: var(--dark-bg-surface-alt);
+      --text-primary: var(--dark-text-primary);
+      --text-secondary: var(--dark-text-secondary);
+      --text-muted: var(--dark-text-muted);
+      --border-subtle: var(--dark-border-subtle);
+      --border-strong: var(--dark-border-strong);
+      --outline-bg: var(--dark-outline-bg);
+      --outline-hover: var(--dark-outline-hover);
+      --primary-soft: var(--dark-primary-soft);
+      --primary-border: var(--dark-primary-border);
+      --primary-text-soft: var(--dark-primary-text-soft);
+      --teal-soft: var(--dark-teal-soft);
+      --teal-border: var(--dark-teal-border);
+      --teal-text-soft: var(--dark-teal-text-soft);
+      --success-soft: var(--dark-success-soft);
+      --success-border: var(--dark-success-border);
+      --success-text-soft: var(--dark-success-text-soft);
+      --warning-soft: var(--dark-warning-soft);
+      --warning-border: var(--dark-warning-border);
+      --warning-text-soft: var(--dark-warning-text-soft);
+      --danger-soft: var(--dark-danger-soft);
+      --danger-border: var(--dark-danger-border);
+      --danger-text-soft: var(--dark-danger-text-soft);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: calc(28px + var(--safe-bottom));
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 220ms ease, color 220ms ease;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--tile-blue);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       2. BARRA SUPERIOR MINIMALISTA (NAVEGACIÓN PERSISTENTE Y SELECTOR DE TEMA)
+       ========================================================================== */
+    .top-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .brand-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo-btn {
+      background: transparent;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text-primary);
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-pill-badge {
+      background: var(--tile-blue);
+      color: #FFFFFF;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .top-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-action-btn {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all var(--transition-fast);
+    }
+
+    .top-action-btn:hover {
+      border-color: var(--tile-blue);
+      background: var(--primary-soft);
+    }
+
+    .top-action-btn.btn-home-menu {
+      background: var(--tile-blue);
+      color: #FFFFFF;
+      border-color: var(--tile-blue);
+    }
+
+    .top-action-btn.btn-home-menu:hover {
+      background: var(--tile-blue-hover);
+    }
+
+    /* ==========================================================================
+       3. CONTENEDOR PRINCIPAL Y TARJETA DE MENÚ PRINCIPAL (GRID MODULAR)
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 22px 14px 32px;
+      flex: 1;
+    }
+
+    .launcher-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-card);
+      padding: 26px 20px 30px;
+      max-width: 680px;
+      margin: 4px auto 20px;
+      border: 1px solid rgba(15, 23, 42, 0.05);
+    }
+
+    @media (min-width: 640px) {
+      .launcher-card {
+        padding: 32px 34px 36px;
+      }
+    }
+
+    .launcher-header {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .launcher-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.02em;
+    }
+
+    .launcher-subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    /* Franja superior de estado clínico del paciente */
+    .launcher-status-strip {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+
+    .launcher-status-strip strong {
+      color: var(--text-primary);
+    }
+
+    /* Cuadrícula responsiva de botones de módulos */
+    .menu-tiles-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 500px) {
+      .menu-tiles-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+      }
+    }
+
+    .menu-tile-btn {
+      background-color: var(--tile-blue);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 12px;
+      padding: 18px 14px;
+      min-height: 92px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      cursor: pointer;
+      box-shadow: var(--shadow-tile);
+      transition: background-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+      position: relative;
+      text-align: center;
+    }
+
+    .menu-tile-btn:hover {
+      background-color: var(--tile-blue-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px var(--tile-blue-shadow);
+    }
+
+    .menu-tile-btn:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .tile-icon {
+      font-size: 1.75rem;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18));
+    }
+
+    .tile-label {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #FFFFFF;
+      letter-spacing: 0.01em;
+      line-height: 1.2;
+    }
+
+    .tile-badge {
+      position: absolute;
+      top: 9px;
+      right: 10px;
+      background: rgba(15, 23, 42, 0.35);
+      color: #FFFFFF;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* ==========================================================================
+       4. ENCABEZADO DE SUB-VISTAS Y SISTEMA DE NAVEGACIÓN DE RETORNO
+       ========================================================================== */
+    .view-section {
+      display: none;
+    }
+
+    .view-section.active {
+      display: block;
+      animation: fadeView 200ms ease;
+    }
+
+    @keyframes fadeView {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .subview-header {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .subview-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .subview-title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .btn-back-menu {
+      background: var(--tile-blue);
+      color: #FFFFFF;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 9px 15px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      box-shadow: 0 2px 6px var(--tile-blue-shadow);
+      transition: background-color var(--transition-fast);
+    }
+
+    .btn-back-menu:hover {
+      background: var(--tile-blue-hover);
+    }
+
+    /* ==========================================================================
+       5. TARJETAS, FORMULARIOS, TABLAS Y COMPONENTES CLÍNICOS
+       ========================================================================== */
+    .panel-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .panel-card h2 {
+      font-size: 1.1rem;
+      font-weight: 800;
+      margin-bottom: 14px;
+      color: var(--text-primary);
+      border-bottom: 1.5px solid var(--border-subtle);
+      padding-bottom: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 720px) {
+      .grid-2 { grid-template-columns: 1fr 1fr; gap: 18px; }
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .form-group { margin-bottom: 13px; }
+
+    .form-group label {
+      display: block;
+      font-weight: 700;
+      font-size: 0.86rem;
+      margin-bottom: 5px;
+      color: var(--text-primary);
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      font-size: 16px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      min-height: 44px;
+      transition: border-color var(--transition-fast);
+    }
+
+    .form-control:focus {
+      outline: none;
+      border-color: var(--tile-blue);
+      box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.22);
+    }
+
+    .btn-primary {
+      background: var(--tile-blue);
+      color: #FFFFFF;
+      border: none;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-weight: 800;
+      font-size: 0.96rem;
+      cursor: pointer;
+      width: 100%;
+      min-height: 46px;
+      box-shadow: 0 3px 8px var(--tile-blue-shadow);
+      transition: background-color var(--transition-fast);
+    }
+
+    .btn-primary:hover { background: var(--tile-blue-hover); }
+
+    .btn-teal {
+      background: var(--teal);
+      color: #FFFFFF;
+      border: none;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-weight: 800;
+      font-size: 0.96rem;
+      cursor: pointer;
+      width: 100%;
+      min-height: 46px;
+      transition: filter var(--transition-fast);
+    }
+
+    .btn-teal:hover { filter: brightness(1.08); }
+
+    .btn-pdf {
+      background: #1E3A8A;
+      color: #FFFFFF;
+      border: none;
+      padding: 10px 15px;
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+    }
+
+    .btn-pdf:hover { filter: brightness(1.12); }
+
+    .btn-sm {
+      padding: 7px 11px;
+      font-size: 0.82rem;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      font-weight: 700;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .btn-outline {
+      background: var(--outline-bg);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-outline:hover {
+      background: var(--outline-hover);
+      border-color: var(--tile-blue);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger-text-soft);
+      border-color: var(--danger-border);
+    }
+
+    .btn-danger-solid {
+      background: var(--danger);
+      color: #FFFFFF;
+    }
+
+    .btn-success-sm {
+      background: var(--success-soft);
+      color: var(--success-text-soft);
+      border-color: var(--success-border);
+    }
+
+    /* ==========================================================================
+       6. MÓDULO ADULTO MAYOR Y TOMAS DIARIAS (MODO TOMAS / RECETAS)
+       ========================================================================== */
+    .elder-clock-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      text-align: center;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .elder-time {
+      font-size: clamp(2.8rem, 10vw, 4.2rem);
+      font-weight: 900;
+      color: var(--text-primary);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .elder-date {
+      font-size: 1.05rem;
+      color: var(--text-secondary);
+      font-weight: 700;
+      margin-top: 6px;
+      text-transform: capitalize;
+    }
+
+    .adherence-progress-wrap {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .adherence-progress-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .adherence-progress-bar {
+      width: 100%;
+      height: 11px;
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .adherence-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #16A34A 0%, var(--tile-blue) 100%);
+      border-radius: 999px;
+      transition: width 300ms ease;
+    }
+
+    .next-med-card {
+      background: var(--bg-surface);
+      border: 2px solid var(--tile-blue);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .next-med-label {
+      display: inline-block;
+      background: var(--primary-soft);
+      color: var(--primary-text-soft);
+      border: 1px solid var(--primary-border);
+      font-weight: 800;
+      font-size: 0.86rem;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .med-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+    }
+
+    @media (min-width: 600px) {
+      .med-hero {
+        flex-direction: row;
+        text-align: left;
+      }
+    }
+
+    .pill-visual-box {
+      width: 112px;
+      height: 112px;
+      border-radius: 16px;
+      border: 2px solid var(--border-strong);
+      background: var(--bg-surface-alt);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .pill-visual-box img { width: 100%; height: 100%; object-fit: cover; }
+
+    .med-info h2 {
+      font-size: clamp(1.5rem, 5vw, 2.1rem);
+      font-weight: 900;
+      color: var(--text-primary);
+      border: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .med-dose-badge {
+      display: inline-block;
+      margin-top: 6px;
+      background: var(--primary-soft);
+      color: var(--primary-text-soft);
+      border: 1.5px solid var(--primary-border);
+      font-size: 1.1rem;
+      font-weight: 900;
+      padding: 5px 13px;
+      border-radius: var(--radius-sm);
+    }
+
+    .elder-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    @media (min-width: 580px) {
+      .elder-actions-grid { grid-template-columns: 1.4fr 1fr; }
+    }
+
+    .btn-giant {
+      border: none;
+      border-radius: 12px;
+      padding: 15px 14px;
+      font-size: 1.1rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 58px;
+    }
+
+    .btn-take {
+      background: #16A34A;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+    }
+
+    .btn-snooze {
+      background: var(--outline-bg);
+      color: var(--text-primary);
+      border: 2px solid var(--border-strong);
+    }
+
+    .schedule-item {
+      background: var(--bg-surface-alt);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .schedule-item.taken {
+      background: var(--success-soft);
+      border-color: var(--success-border);
+    }
+
+    .schedule-time {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--tile-blue);
+      min-width: 64px;
+    }
+
+    .status-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.82rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+
+    .status-pending {
+      background: var(--warning-soft);
+      color: var(--warning-text-soft);
+      border-color: var(--warning-border);
+    }
+
+    .status-taken {
+      background: var(--success-soft);
+      color: var(--success-text-soft);
+      border-color: var(--success-border);
+    }
+
+    /* ==========================================================================
+       7. CHIPS DE DIAGNÓSTICOS, TABLAS Y GALERÍA DE FOTOS CLÍNICAS
+       ========================================================================== */
+    .dx-input-row { display: flex; gap: 8px; align-items: stretch; }
+
+    .dx-chips-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+      min-height: 40px;
+      padding: 8px;
+      background: var(--bg-surface-alt);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+    }
+
+    .dx-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--primary-soft);
+      color: var(--primary-text-soft);
+      border: 1px solid var(--primary-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .dx-chip button {
+      border: none;
+      background: var(--tile-blue);
+      color: #FFFFFF;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .dx-quick-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+    .dx-preset-btn {
+      background: var(--outline-bg);
+      border: 1.5px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-subtle);
+    }
+
+    .log-table {
+      width: 100%;
+      min-width: 540px;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .log-table th, .log-table td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    .log-table th {
+      background: var(--bg-surface-alt);
+      font-weight: 800;
+      border-bottom: 1.5px solid var(--border-strong);
+    }
+
+    .val-alert {
+      color: var(--danger-text-soft);
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 800;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 640px) {
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-top: 4px solid var(--tile-blue);
+      border-radius: var(--radius-md);
+      padding: 13px;
+    }
+
+    .kpi-title { font-size: 0.75rem; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; }
+    .kpi-value { font-size: 1.35rem; font-weight: 900; color: var(--text-primary); margin-top: 4px; }
+
+    .chart-wrapper {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .chart-title { font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; }
+
+    /* Galería de documentos / fotos clínicas adjuntas */
+    .docs-gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .doc-photo-card {
+      background: var(--bg-surface-alt);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .doc-photo-card img {
+      width: 100%;
+      height: 160px;
+      object-fit: cover;
+      background: #CBD5E1;
+    }
+
+    .doc-photo-body {
+      padding: 11px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Certificado imprimible */
+    .certificate-preview {
+      border: 2px solid var(--tile-blue);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      background: var(--bg-surface-alt);
+      line-height: 1.6;
+    }
+
+    /* ==========================================================================
+       8. OVERLAY DE ALARMA EN PANTALLA COMPLETA
+       ========================================================================== */
+    .alarm-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #1E293B 0%, #090D16 100%);
+      color: #F8FAFC;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px 16px calc(24px + var(--safe-bottom));
+      overflow-y: auto;
+    }
+
+    .alarm-overlay.active { display: flex; }
+
+    .alarm-ring-badge {
+      display: inline-block;
+      background: #DC2626;
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 1rem;
+      padding: 8px 18px;
+      border-radius: 999px;
+    }
+
+    .alarm-body {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: 22px;
+      padding: 22px 18px;
+      max-width: 520px;
+      width: 100%;
+      margin: 14px auto;
+      text-align: center;
+    }
+
+    .alarm-pill-photo {
+      width: 130px;
+      height: 130px;
+      margin: 0 auto 12px;
+      border-radius: 18px;
+      border: 2px solid var(--border-strong);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-surface-alt);
+    }
+
+    .alarm-pill-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+    .alarm-footer-actions {
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    /* ==========================================================================
+       9. DONACIONES Y TOAST DE NOTIFICACIÓN
+       ========================================================================== */
+    .donation-box {
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      color: #F8FAFC;
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      text-align: center;
+    }
+
+    .qr-container {
+      background: #FFFFFF;
+      padding: 14px;
+      border-radius: 14px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 12px 0;
+    }
+
+    .mercadopago-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #009EE3;
+      color: #FFFFFF;
+      font-weight: 800;
+      padding: 12px 24px;
+      border-radius: 999px;
+      text-decoration: none;
+      margin-top: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 16px;
+      right: 16px;
+      max-width: 440px;
+      margin: 0 auto;
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      z-index: 10000;
+      display: none;
+    }
+
+    /* ==========================================================================
+       10. ESTILOS DE IMPRESIÓN PDF (@media print)
+       ========================================================================== */
+    .print-only-header { display: none; }
+
+    @media print {
+      body { background: #FFFFFF !important; color: #000000 !important; padding: 0 !important; }
+      .top-bar, .no-print, .toast, .alarm-overlay { display: none !important; }
+      .container { max-width: 100% !important; padding: 0 !important; }
+      .view-section { display: none !important; }
+      .view-section.print-target { display: block !important; }
+      .print-only-header { display: block !important; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
+      .panel-card, .kpi-card, .chart-wrapper { border: 1px solid #94A3B8 !important; box-shadow: none !important; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       BARRA SUPERIOR MINIMALISTA CON RETORNO RÁPIDO AL MENÚ PRINCIPAL
+       ======================================================================== -->
+  <header class="top-bar no-print">
+    <div class="brand-area">
+      <button type="button" id="btnBrandHome" class="brand-logo-btn" title="Volver al Menú Principal">
+        <span aria-hidden="true">🩺</span>
+        <span>MediAlerta Pro</span>
+        <span class="brand-pill-badge">SQLite</span>
+      </button>
+    </div>
+
+    <div class="top-bar-actions">
+      <button type="button" id="btnTopBackMenu" class="top-action-btn btn-home-menu" style="display:none;">
+        <span aria-hidden="true">🏠</span>
+        <span>Menú Principal</span>
+      </button>
+      <button type="button" id="btnThemeToggle" class="top-action-btn" aria-label="Cambiar modo claro u oscuro">
+        <span id="themeToggleIcon" aria-hidden="true">🌙</span>
+        <span id="themeToggleText">Oscuro</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ======================================================================
+         VISTA 0: MENÚ PRINCIPAL (PANEL MODULAR DE 11 ESPECIALIDADES)
+         ====================================================================== -->
+    <section id="viewMenu" class="view-section active" aria-label="Menú Principal">
+      <div class="launcher-card">
+        <div class="launcher-header">
+          <h1 class="launcher-title">Menú Principal</h1>
+          <p class="launcher-subtitle" id="launcherClockSubtitle">Sincronizando reloj clínico...</p>
+        </div>
+
+        <!-- Barra resumen rápida del paciente y próxima toma -->
+        <div class="launcher-status-strip">
+          <div>
+            <span>🧑‍⚕️ Paciente: </span>
+            <strong id="launcherPatientName">Sin configurar</strong>
+          </div>
+          <div>
+            <span>💊 Próxima toma: </span>
+            <strong id="launcherNextMedInfo">—</strong>
+          </div>
+        </div>
+
+        <!-- Cuadrícula modular de 11 botones con iconografía temática clínica -->
+        <div class="menu-tiles-grid">
+          <!-- Fila 1 -->
+          <button type="button" class="menu-tile-btn" data-nav="manual">
+            <span class="tile-icon" aria-hidden="true">📖</span>
+            <span class="tile-label">Manual de Usuario</span>
+          </button>
+
+          <button type="button" class="menu-tile-btn" data-nav="vitals">
+            <span class="tile-icon" aria-hidden="true">🩺</span>
+            <span class="tile-label">Enfermero</span>
+          </button>
+
+          <!-- Fila 2 -->
+          <button type="button" class="menu-tile-btn" data-nav="patients">
+            <span class="tile-icon" aria-hidden="true">👤</span>
+            <span class="tile-label">Paciente</span>
+          </button>
+
+          <button type="button" class="menu-tile-btn" data-nav="history">
+            <span class="tile-icon" aria-hidden="true">📈</span>
+            <span class="tile-label">Gráficas Vitales</span>
+          </button>
+
+          <!-- Fila 3 -->
+          <button type="button" class="menu-tile-btn" data-nav="prescriptions">
+            <span id="tileMedsBadge" class="tile-badge">0/0</span>
+            <span class="tile-icon" aria-hidden="true">💊</span>
+            <span class="tile-label">Medicación</span>
+          </button>
+
+          <button type="button" class="menu-tile-btn" data-nav="certificates">
+            <span class="tile-icon" aria-hidden="true">📋</span>
+            <span class="tile-label">Esquema terapéutico</span>
+          </button>
+
+          <!-- Fila 4 -->
+          <button type="button" class="menu-tile-btn" data-nav="photos">
+            <span id="tilePhotosBadge" class="tile-badge">0</span>
+            <span class="tile-icon" aria-hidden="true">🩻</span>
+            <span class="tile-label">Fotos e Informes</span>
+          </button>
+
+          <button type="button" class="menu-tile-btn" data-nav="appointments">
+            <span id="tileApptsBadge" class="tile-badge">0</span>
+            <span class="tile-icon" aria-hidden="true">🗓️</span>
+            <span class="tile-label">Citas</span>
+          </button>
+
+          <!-- Fila 5 -->
+          <button type="button" class="menu-tile-btn" data-nav="epicrisis">
+            <span class="tile-icon" aria-hidden="true">📄</span>
+            <span class="tile-label">Epicrisis</span>
+          </button>
+
+          <button type="button" class="menu-tile-btn" data-nav="laboratory">
+            <span class="tile-icon" aria-hidden="true">🧪</span>
+            <span class="tile-label">Laboratorio</span>
+          </button>
+
+          <!-- Fila 6 -->
+          <button type="button" class="menu-tile-btn" data-nav="about">
+            <span class="tile-icon" aria-hidden="true">ℹ️</span>
+            <span class="tile-label">Ayuda y Conócenos</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 1: MANUAL DE USUARIO Y PRUEBA DE ALARMA
+         ====================================================================== -->
+    <section id="viewManual" class="view-section" aria-label="Manual de Usuario">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">📖</span>
+          <h1>Manual de Usuario y Guía Rápida</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>🧭 Guía de Uso del Sistema Clínico</h2>
+        <p style="margin-bottom:12px; color:var(--text-secondary);">
+          <strong>MediAlerta Pro</strong> funciona 100% sin conexión a internet (<em>Offline First</em>). Todos los datos clínicos se almacenan de forma segura en su dispositivo mediante <strong>SQLite (WebAssembly + IndexedDB)</strong>.
+        </p>
+        <div class="grid-2">
+          <div class="panel-card" style="margin-bottom:0; background:var(--bg-surface-alt);">
+            <h2 style="font-size:0.98rem;">💊 1. Medicación y Alarmas (Adulto Mayor)</h2>
+            <p style="font-size:0.88rem; color:var(--text-secondary);">
+              Ingrese en <strong>Medicación</strong> para visualizar la próxima dosis en pantalla grande, confirmar tomas con un toque o programar horarios diarios con alarma sonora y por voz.
+            </p>
+          </div>
+          <div class="panel-card" style="margin-bottom:0; background:var(--bg-surface-alt);">
+            <h2 style="font-size:0.98rem;">🩺 2. Enfermero y Signos Vitales</h2>
+            <p style="font-size:0.88rem; color:var(--text-secondary);">
+              Desde <strong>Enfermero</strong> cargue presión arterial, oximetría (SpO₂), glicemia capilar, pulso y temperatura. El sistema detecta automáticamente valores fuera de rango.
+            </p>
+          </div>
+          <div class="panel-card" style="margin-bottom:0; background:var(--bg-surface-alt);">
+            <h2 style="font-size:0.98rem;">📈 3. Gráficas Vitales y Epicrisis PDF</h2>
+            <p style="font-size:0.88rem; color:var(--text-secondary);">
+              En <strong>Gráficas Vitales</strong> y <strong>Epicrisis</strong> obtendrá curvas de evolución e informes listos para imprimir o guardar en PDF para su médico tratante.
+            </p>
+          </div>
+          <div class="panel-card" style="margin-bottom:0; background:var(--bg-surface-alt);">
+            <h2 style="font-size:0.98rem;">💾 4. Respaldos en Archivo (.json)</h2>
+            <p style="font-size:0.88rem; color:var(--text-secondary);">
+              Exporte o restaure copias de seguridad completas desde <strong>Paciente</strong> para conservar su historial al cambiar de teléfono o computadora.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2>🔊 Prueba Rápida de Alarma Sonora y Visual</h2>
+        <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:12px;">
+          Verifique el volumen del altavoz y la pantalla de aviso para adultos mayores antes de dejar el dispositivo en uso.
+        </p>
+        <button type="button" id="btnTestAlarmFromManual" class="btn-primary">
+          🔔 Probar Alarma de Medicación Ahora
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 2: ENFERMERO (REGISTRO DE SIGNOS VITALES DETALLADOS)
+         ====================================================================== -->
+    <section id="viewVitals" class="view-section" aria-label="Enfermero y Signos Vitales">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">🩺</span>
+          <h1>Enfermero — Control de Signos Vitales</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>
+          <span>📊 Nuevo Control de Signos Vitales</span>
+          <button type="button" id="btnSyncClock" class="btn-sm btn-outline">⏱️ Hora actual</button>
+        </h2>
+
+        <form id="vitalsForm">
+          <div class="grid-2" style="background:var(--primary-soft); padding:12px; border-radius:10px; border:1px solid var(--primary-border); margin-bottom:14px;">
+            <div>
+              <strong style="color:var(--primary-text-soft); font-size:0.9rem;">🗓️ Fecha y hora de toma:</strong>
+              <div id="vitalAutoClockPreview" style="font-size:0.82rem; color:var(--text-secondary);">Sincronizado</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <input type="date" id="vitalDate" class="form-control" required>
+              <input type="time" id="vitalTime" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="vitalSpo2">🫁 Saturación O₂ (SpO₂ %)</label>
+              <input type="number" inputmode="numeric" id="vitalSpo2" class="form-control" min="50" max="100" placeholder="Ej: 97">
+            </div>
+            <div class="form-group">
+              <label for="vitalGlucose">🩸 Glicemia Capilar (mg/dL)</label>
+              <input type="number" inputmode="numeric" id="vitalGlucose" class="form-control" min="20" max="600" placeholder="Ej: 105">
+            </div>
+            <div class="form-group">
+              <label for="vitalGlucoseContext">🕒 Momento de medición</label>
+              <select id="vitalGlucoseContext" class="form-control">
+                <option value="Ayunas">En ayunas</option>
+                <option value="Pre-almuerzo">Antes de almorzar</option>
+                <option value="Post-prandial (2h)">2 horas post-comida</option>
+                <option value="Antes de dormir">Antes de dormir</option>
+                <option value="Control por síntoma">Control por síntoma</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="vitalSys">🫀 Presión Sistólica (mmHg)</label>
+              <input type="number" inputmode="numeric" id="vitalSys" class="form-control" min="50" max="260" placeholder="Ej: 125">
+            </div>
+            <div class="form-group">
+              <label for="vitalDia">🫀 Presión Diastólica (mmHg)</label>
+              <input type="number" inputmode="numeric" id="vitalDia" class="form-control" min="30" max="160" placeholder="Ej: 78">
+            </div>
+            <div class="form-group">
+              <label for="vitalHr">💓 Pulso / FC (lpm)</label>
+              <input type="number" inputmode="numeric" id="vitalHr" class="form-control" min="30" max="220" placeholder="Ej: 72">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="vitalTemp">🌡️ Temperatura Corporal (°C)</label>
+              <input type="number" inputmode="decimal" id="vitalTemp" class="form-control" min="34.0" max="42.5" step="0.1" placeholder="Ej: 36.5">
+            </div>
+            <div class="form-group">
+              <label for="vitalCondition">📝 Observación clínica / Síntomas</label>
+              <input type="text" id="vitalCondition" class="form-control" placeholder="Ej: En reposo, sin disnea">
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary">💾 Guardar Signos Vitales</button>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>📑 Bitácora Reciente de Signos Vitales</h2>
+        <div class="table-responsive">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>SpO₂</th>
+                <th>Glicemia</th>
+                <th>Presión Arterial</th>
+                <th>Pulso / Temp</th>
+                <th>Observaciones</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="caregiverVitalsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 3: PACIENTE (FILIACIÓN CLÍNICA, DIAGNÓSTICOS Y RESPALDOS)
+         ====================================================================== -->
+    <section id="viewPatients" class="view-section" aria-label="Paciente y Cuidador">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">👤</span>
+          <h1>Ficha del Paciente y Cuidador</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>🪪 Filiación Clínica y Antecedentes Patológicos</h2>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="patientName">Nombre completo del Paciente</label>
+            <input type="text" id="patientName" class="form-control" placeholder="Ej: Juan Carlos Pérez">
+          </div>
+          <div class="form-group">
+            <label for="patientAgeYears">Edad (años)</label>
+            <input type="number" inputmode="numeric" id="patientAgeYears" class="form-control" min="0" max="125" placeholder="Ej: 78">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="patientDni">Documento / ID Historia Clínica</label>
+            <input type="text" id="patientDni" class="form-control" placeholder="Ej: DNI 14.258.963">
+          </div>
+          <div class="form-group">
+            <label for="patientBlood">🩸 Grupo Sanguíneo / Alergias conocidas</label>
+            <input type="text" id="patientBlood" class="form-control" placeholder="Ej: O+ | Sin alergias medicamentosas">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="newDiagnosisInput">🏷️ Diagnósticos de base (comorbilidades)</label>
+          <div class="dx-input-row">
+            <input type="text" id="newDiagnosisInput" class="form-control" placeholder="Ej: Hipertensión Arterial">
+            <button type="button" id="btnAddDiagnosis" class="btn-sm btn-outline" style="padding:0 14px;">➕ Agregar</button>
+          </div>
+          <div id="dxQuickPresets" class="dx-quick-presets">
+            <button type="button" class="dx-preset-btn" data-dx="Hipertensión Arterial (HTA)">+ HTA</button>
+            <button type="button" class="dx-preset-btn" data-dx="Diabetes Mellitus Tipo 2">+ Diabetes T2</button>
+            <button type="button" class="dx-preset-btn" data-dx="Dislipidemia">+ Dislipidemia</button>
+            <button type="button" class="dx-preset-btn" data-dx="EPOC / Asma">+ EPOC</button>
+            <button type="button" class="dx-preset-btn" data-dx="Cardiopatía Isquémica">+ Cardiopatía</button>
+          </div>
+          <div id="patientDiagnosesChips" class="dx-chips-container"></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="form-group">
+            <label for="caregiverName">🧑‍⚕️ Familiar / Cuidador Responsable</label>
+            <input type="text" id="caregiverName" class="form-control" placeholder="Ej: María (Hija)">
+          </div>
+          <div class="form-group">
+            <label for="caregiverPhone">📞 Teléfono emergencia / WhatsApp</label>
+            <input type="tel" id="caregiverPhone" class="form-control" placeholder="Ej: +54 9 11 5555-0199">
+          </div>
+          <div class="form-group">
+            <label for="escalationDelay">⏱️ Tiempo antes de escalar alarma</label>
+            <select id="escalationDelay" class="form-control">
+              <option value="15">15 segundos (Modo prueba)</option>
+              <option value="600">10 minutos</option>
+              <option value="900">15 minutos</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="btnSaveCaregiver" class="btn-primary">💾 Guardar Ficha del Paciente</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>⚙️ Respaldo de Datos y Mantenimiento</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnExportBackup" class="btn-sm btn-outline">💾 Exportar Copia (.json)</button>
+          <button type="button" id="btnImportBackup" class="btn-sm btn-outline">📂 Restaurar Copia</button>
+          <input type="file" id="importBackupInput" accept="application/json,.json" style="display:none;">
+          <button type="button" id="btnRequestPermissions" class="btn-sm btn-outline">🔊 Activar Sonido / Permisos</button>
+          <button type="button" id="btnResetDaily" class="btn-sm btn-outline">🔄 Reiniciar tomas del día</button>
+          <button type="button" id="btnClearAllData" class="btn-sm btn-danger-solid">🗑️ Borrar todo el sistema</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 4: GRÁFICAS VITALES E HISTORIA CLÍNICA INTEGRAL
+         ====================================================================== -->
+    <section id="viewHistory" class="view-section" aria-label="Gráficas Vitales e Historia Clínica">
+      <div class="subview-header no-print">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">📈</span>
+          <h1>Gráficas Vitales e Historia Clínica</h1>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnShareSummary" class="btn-sm btn-outline">📤 Compartir Resumen</button>
+          <button type="button" id="btnPrintHistoryPdf" class="btn-pdf">🖨️ Imprimir / PDF</button>
+          <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+        </div>
+      </div>
+
+      <div class="print-only-header">
+        <h1 style="font-size:16pt; font-weight:900;">HISTORIA CLÍNICA DE SEGUIMIENTO DOMICILIARIO</h1>
+        <p id="printHistoryMeta" style="font-size:10pt; margin-top:4px;"></p>
+      </div>
+
+      <div class="panel-card">
+        <h2>🪪 Resumen de Filiación y Antecedentes</h2>
+        <div id="medicalPatientSummaryBox" style="font-size:0.94rem; line-height:1.6;"></div>
+      </div>
+
+      <div class="kpi-grid" id="medicalKpiGrid"></div>
+
+      <div class="panel-card">
+        <h2>📊 Curvas de Evolución de Signos Vitales</h2>
+        <div class="chart-wrapper">
+          <div class="chart-title">🩸 Glicemia Capilar (mg/dL) — Rango objetivo: 70–130</div>
+          <div id="chartGlucoseContainer"></div>
+        </div>
+        <div class="chart-wrapper">
+          <div class="chart-title">🫁 Oximetría (SpO₂ %) y Pulso (lpm) — Rango objetivo SpO₂: 94–100%</div>
+          <div id="chartSpo2Container"></div>
+        </div>
+        <div class="chart-wrapper">
+          <div class="chart-title">🫀 Presión Arterial Sistólica / Diastólica (mmHg)</div>
+          <div id="chartBpContainer"></div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2>🩺 Historial Completo de Signos Vitales</h2>
+        <div class="table-responsive">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Fecha / Hora</th>
+                <th>SpO₂</th>
+                <th>Glicemia</th>
+                <th>Contexto</th>
+                <th>PA</th>
+                <th>Pulso</th>
+                <th>Temp</th>
+                <th>Observación</th>
+              </tr>
+            </thead>
+            <tbody id="medicalVitalsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 5: MEDICACIÓN Y TOMAS DIARIAS (VISTA ADULTO MAYOR + RECETAS)
+         ====================================================================== -->
+    <section id="viewPrescriptions" class="view-section" aria-label="Medicación y Tomas">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">💊</span>
+          <h1>Medicación y Control de Tomas</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <!-- Tarjeta gigante de próxima toma para el paciente -->
+      <div class="elder-clock-card">
+        <div id="liveClock" class="elder-time">--:--</div>
+        <div id="liveDate" class="elder-date">Cargando fecha...</div>
+
+        <div class="adherence-progress-wrap">
+          <div class="adherence-progress-header">
+            <span>Adherencia farmacológica de hoy</span>
+            <span id="elderProgressText">0 de 0 completadas (0%)</span>
+          </div>
+          <div class="adherence-progress-bar">
+            <div class="adherence-progress-fill" id="elderProgressFill" style="width:0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="next-med-card">
+        <span id="nextMedBadge" class="next-med-label">Próxima medicación</span>
+        <div class="med-hero">
+          <div id="nextMedVisual" class="pill-visual-box"></div>
+          <div class="med-info">
+            <h2 id="nextMedName">Sin medicamentos cargados</h2>
+            <div id="nextMedDose" class="med-dose-badge">—</div>
+            <p id="nextMedNote" style="margin-top:8px; color:var(--text-secondary); font-weight:600;">Agregue recetas en el formulario inferior.</p>
+          </div>
+        </div>
+
+        <div class="elder-actions-grid">
+          <button type="button" id="btnConfirmNextMed" class="btn-giant btn-take">✔️ YA LA TOMÉ</button>
+          <button type="button" id="btnSnoozeNextMed" class="btn-giant btn-snooze">💤 POSPONER 10 MIN</button>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2>📋 Esquema Diario de Hoy (toque el estado para alternar)</h2>
+        <div id="elderTodayList"></div>
+      </div>
+
+      <div class="panel-card">
+        <h2 id="medFormTitle">➕ Agregar Medicamento a Receta</h2>
+        <form id="medForm">
+          <input type="hidden" id="editingMedId" value="">
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="medName">💊 Fármaco y concentración</label>
+              <input type="text" id="medName" class="form-control" placeholder="Ej: Enalapril 10 mg" required>
+            </div>
+            <div class="form-group">
+              <label for="medDose">⚖️ Dosis por toma</label>
+              <input type="text" id="medDose" class="form-control" placeholder="Ej: 1 comprimido" required>
+            </div>
+            <div class="form-group">
+              <label for="medTime">⏰ Horario diario</label>
+              <input type="time" id="medTime" class="form-control" required>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="medShape">🎨 Identificación visual</label>
+              <select id="medShape" class="form-control">
+                <option value="round-white">Pastilla redonda blanca</option>
+                <option value="oval-blue">Comprimido ovalado azul</option>
+                <option value="capsule-red">Cápsula roja y blanca</option>
+                <option value="round-yellow">Pastilla redonda amarilla</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="medPhoto">📸 Foto de pastilla o receta (opcional)</label>
+              <input type="file" id="medPhoto" class="form-control" accept="image/*">
+            </div>
+            <div class="form-group">
+              <label for="medNote">📝 Indicación médica</label>
+              <input type="text" id="medNote" class="form-control" placeholder="Ej: Con el desayuno">
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="submit" id="btnSubmitMed" class="btn-primary">💾 Guardar Medicamento</button>
+            <button type="button" id="btnCancelEditMed" class="btn-sm btn-outline" style="display:none; min-height:46px;">Cancelar</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>🗂️ Administración de Medicamentos Cargados</h2>
+        <div id="caregiverMedList"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 6: ESQUEMA TERAPÉUTICO Y CONSTANCIAS CLÍNICAS
+         ====================================================================== -->
+    <section id="viewCertificates" class="view-section" aria-label="Esquema Terapéutico y Constancias">
+      <div class="subview-header no-print">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">📋</span>
+          <h1>Esquema Terapéutico y Constancias</h1>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btnPrintCertPdf" class="btn-pdf">🖨️ Imprimir Constancia</button>
+          <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+        </div>
+      </div>
+
+      <div class="panel-card no-print">
+        <h2>✍️ Generar Constancia / Esquema Terapéutico</h2>
+        <div class="grid-3">
+          <div class="form-group">
+            <label for="certType">Tipo de documento</label>
+            <select id="certType" class="form-control">
+              <option value="CONSTANCIA DE TRATAMIENTO CRÓNICO">Constancia de Tratamiento Crónico</option>
+              <option value="CERTIFICADO DE APTITUD / CONTROL">Certificado de Control Clínico</option>
+              <option value="INDICACIÓN DE REPOSO DOMICILIARIO">Indicación de Reposo Domiciliario</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="certDays">Días de validez / reposo (opcional)</label>
+            <input type="text" id="certDays" class="form-control" placeholder="Ej: 48 horas / Uso continuo">
+          </div>
+          <div class="form-group">
+            <label for="certDoctor">Profesional / Institución</label>
+            <input type="text" id="certDoctor" class="form-control" placeholder="Ej: Dr. Médico Tratante — MP 12345">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="certNotes">Detalle clínico adicional</label>
+          <input type="text" id="certNotes" class="form-control" placeholder="Ej: Requiere continuidad estricta de su esquema antihipertensivo diario.">
+        </div>
+        <button type="button" id="btnRefreshCert" class="btn-primary">🔄 Actualizar Vista Previa</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>📄 Vista Previa Oficial</h2>
+        <div id="certificatePreviewBox" class="certificate-preview"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 7: FOTOS E INFORMES (ARCHIVO DE IMÁGENES MÉDICAS)
+         ====================================================================== -->
+    <section id="viewPhotos" class="view-section" aria-label="Fotos e Informes">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">🩻</span>
+          <h1>Fotos e Informes Adjuntos</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>➕ Adjuntar Foto de Receta, Estudio o Lesión</h2>
+        <form id="clinicalPhotoForm">
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="docPhotoTitle">Título del documento / imagen</label>
+              <input type="text" id="docPhotoTitle" class="form-control" placeholder="Ej: Electrocardiograma / Receta" required>
+            </div>
+            <div class="form-group">
+              <label for="docPhotoCategory">Categoría</label>
+              <select id="docPhotoCategory" class="form-control">
+                <option value="Receta Médica">Receta Médica</option>
+                <option value="Estudio por Imágenes">Estudio por Imágenes</option>
+                <option value="Informe Escrito">Informe Escrito</option>
+                <option value="Registro Fotográfico">Registro Fotográfico</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="docPhotoFile">📸 Seleccionar o capturar foto</label>
+              <input type="file" id="docPhotoFile" class="form-control" accept="image/*" required>
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">💾 Guardar en Archivo Fotográfico</button>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>🖼️ Galería Clínica Guardada en el Dispositivo</h2>
+        <div id="clinicalPhotosGallery" class="docs-gallery-grid"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 8: CITAS Y CONTROLES MÉDICOS
+         ====================================================================== -->
+    <section id="viewAppointments" class="view-section" aria-label="Citas">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">🗓️</span>
+          <h1>Agenda de Citas y Controles</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>➕ Agendar Nueva Cita Médica</h2>
+        <form id="appointmentForm">
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="apptCategory">Tipo de cita</label>
+              <select id="apptCategory" class="form-control">
+                <option value="Consulta Médica">🩺 Consulta Médica</option>
+                <option value="Control Cardiológico">🫀 Control Cardiológico</option>
+                <option value="Estudio por Imágenes">🩻 Estudio por Imágenes</option>
+                <option value="Kinesiología / Rehabilitación">🦯 Rehabilitación</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="apptTitle">Especialidad o motivo</label>
+              <input type="text" id="apptTitle" class="form-control" placeholder="Ej: Cardiología — Control trimestral" required>
+            </div>
+            <div class="form-group">
+              <label for="apptLocation">🏥 Centro / Profesional</label>
+              <input type="text" id="apptLocation" class="form-control" placeholder="Ej: Consultorio Externo 4">
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="apptDate">🗓️ Fecha</label>
+              <input type="date" id="apptDate" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="apptTime">⏰ Hora</label>
+              <input type="time" id="apptTime" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="apptReminderOffset">🔔 Alarma anticipada</label>
+              <select id="apptReminderOffset" class="form-control">
+                <option value="0">A la hora exacta</option>
+                <option value="30">30 minutos antes</option>
+                <option value="60" selected>1 hora antes</option>
+                <option value="1440">24 horas antes</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="apptPrep">📝 Indicaciones previas</label>
+            <input type="text" id="apptPrep" class="form-control" placeholder="Ej: Llevar últimos análisis y credencial">
+          </div>
+
+          <button type="submit" class="btn-primary">🔔 Guardar Cita con Recordatorio</button>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>🗂️ Citas Programadas</h2>
+        <div class="table-responsive">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>Tipo</th>
+                <th>Motivo</th>
+                <th>Lugar</th>
+                <th>Indicaciones</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="appointmentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 9: EPICRISIS Y RESUMEN DE ALTA / SEGUIMIENTO
+         ====================================================================== -->
+    <section id="viewEpicrisis" class="view-section" aria-label="Epicrisis">
+      <div class="subview-header no-print">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">📄</span>
+          <h1>Epicrisis y Resumen Evolutivo</h1>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btnPrintEpicrisisPdf" class="btn-pdf">🖨️ Exportar Epicrisis PDF</button>
+          <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+        </div>
+      </div>
+
+      <div class="panel-card no-print">
+        <h2>✍️ Redacción de Epicrisis / Nota de Evolución</h2>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="epiAdmissionReason">Motivo de seguimiento / Internación previa</label>
+            <input type="text" id="epiAdmissionReason" class="form-control" placeholder="Ej: Descompensación hipertensiva controlada">
+          </div>
+          <div class="form-group">
+            <label for="epiDischargeStatus">Estado clínico actual al egreso / control</label>
+            <input type="text" id="epiDischargeStatus" class="form-control" placeholder="Ej: Estable hemodinámicamente, afebril">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="epiEvolutionText">Resumen de evolución y plan terapéutico</label>
+          <textarea id="epiEvolutionText" class="form-control" rows="4" placeholder="Describa evolución clínica, estudios realizados y pautas de alarma..."></textarea>
+        </div>
+        <button type="button" id="btnSaveEpicrisis" class="btn-primary">💾 Guardar Nota de Epicrisis</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>📋 Documento Consolidado de Epicrisis</h2>
+        <div id="epicrisisConsolidatedBox" style="line-height:1.65; font-size:0.95rem;"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 10: LABORATORIO Y ANÁLISIS CLÍNICOS
+         ====================================================================== -->
+    <section id="viewLaboratory" class="view-section" aria-label="Laboratorio">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">🧪</span>
+          <h1>Laboratorio y Análisis Bioquímicos</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>➕ Cargar Resultado de Laboratorio</h2>
+        <form id="labForm">
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="labDate">🗓️ Fecha del estudio</label>
+              <input type="date" id="labDate" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="labParam">🔬 Determinación / Analito</label>
+              <input type="text" id="labParam" class="form-control" placeholder="Ej: Hemoglobina Glicosilada (HbA1c)" required>
+            </div>
+            <div class="form-group">
+              <label for="labValue">📊 Resultado y unidad</label>
+              <input type="text" id="labValue" class="form-control" placeholder="Ej: 6.4 %" required>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="labRef">📏 Rango de referencia</label>
+              <input type="text" id="labRef" class="form-control" placeholder="Ej: 4.0 - 5.6 % (Meta < 7.0%)">
+            </div>
+            <div class="form-group">
+              <label for="labFlag">⚖️ Interpretación</label>
+              <select id="labFlag" class="form-control">
+                <option value="Normal">Normal / En meta</option>
+                <option value="Alterado">Fuera de rango</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">💾 Registrar Resultado de Laboratorio</button>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <h2>🧬 Historial de Determinaciones de Laboratorio</h2>
+        <div class="table-responsive">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Determinación</th>
+                <th>Resultado</th>
+                <th>Referencia</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="labTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         MÓDULO 11: AYUDA Y CONÓCENOS (DOCDIGITALMED, DONACIONES Y LEGAL)
+         ====================================================================== -->
+    <section id="viewAbout" class="view-section" aria-label="Ayuda y Conócenos">
+      <div class="subview-header">
+        <div class="subview-title-group">
+          <span style="font-size:1.5rem;" aria-hidden="true">ℹ️</span>
+          <h1>Ayuda, Conócenos y Marco Legal</h1>
+        </div>
+        <button type="button" class="btn-back-menu" data-nav="menu">← Menú Principal</button>
+      </div>
+
+      <div class="panel-card">
+        <h2>🩺 Docdigitalmed — Innovación en Salud Digital</h2>
+        <div class="donation-box">
+          <p style="margin-bottom:12px;">
+            Esta aplicación ha sido diseñada y desarrollada por un médico asistencial para optimizar el seguimiento domiciliario de pacientes, facilitar la adherencia farmacológica y brindar soporte objetivo en la consulta médica.
+          </p>
+          <p style="font-size:0.9rem; color:#CBD5E1;">
+            Software gratuito y sin suscripciones obligatorias, sostenido mediante donaciones voluntarias.
+          </p>
+
+          <div class="qr-container">
+            <img
+              id="mpQrImg"
+              src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https%3A%2F%2Flink.mercadopago.com.ar%2Fmedocdigital"
+              alt="Código QR Donación Mercado Pago"
+              style="width:180px; height:180px; display:block;"
+            >
+          </div>
+
+          <div>
+            <a href="https://link.mercadopago.com.ar/medocdigital" target="_blank" rel="noopener noreferrer" class="mercadopago-link-btn">
+              🤝 Colaborar vía Mercado Pago
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2>⚖️ Descargo de Responsabilidad Médica y Privacidad</h2>
+        <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;">
+          <strong>1. Herramienta de Apoyo:</strong> MediAlerta Pro es una herramienta digital de registro y recordatorios. No constituye un dispositivo médico de diagnóstico ni sustituye la consulta presencial con su médico tratante.
+        </p>
+        <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;">
+          <strong>2. Privacidad Local (Offline First):</strong> Todos los datos ingresados se almacenan exclusivamente en su dispositivo mediante <em>SQLite (WebAssembly) e IndexedDB</em>. Ningún dato clínico se envía a servidores externos.
+        </p>
+        <p style="font-size:0.9rem; color:var(--text-secondary);">
+          <strong>3. Inexistencia de Relación Médico-Paciente:</strong> El uso de la aplicación o la realización de aportes voluntarios no establece relación médico-paciente con el desarrollador.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================================
+       OVERLAY DE ALARMA ACTIVA EN PANTALLA COMPLETA
+       ======================================================================== -->
+  <div id="alarmOverlay" class="alarm-overlay" role="alertdialog" aria-modal="true" aria-labelledby="alarmMedName">
+    <div style="text-align:center;">
+      <div id="alarmRingBadge" class="alarm-ring-badge">🔔 HORA DE SU MEDICACIÓN</div>
+      <div id="alarmClockDisplay" style="font-size:2.2rem; font-weight:900; margin-top:8px;">08:00</div>
+    </div>
+
+    <div class="alarm-body">
+      <div id="alarmPillVisual" class="alarm-pill-photo"></div>
+      <h2 id="alarmMedName" style="font-size:1.8rem; font-weight:900;">Enalapril 10 mg</h2>
+      <div id="alarmMedDose" style="display:inline-block; background:var(--warning-soft); color:var(--warning-text-soft); font-weight:900; padding:6px 16px; border-radius:10px; margin:10px 0; border:1.5px solid var(--warning-border);">1 PASTILLA</div>
+      <p id="alarmMedNote" style="font-size:1.05rem; color:var(--text-secondary);">Tomar con agua</p>
+      <div id="escalationBanner" style="display:none; background:var(--danger-soft); color:var(--danger-text-soft); padding:10px; border-radius:8px; margin-top:10px; font-weight:800;"></div>
+    </div>
+
+    <div class="alarm-footer-actions">
+      <button type="button" id="alarmPrimaryActionBtn" class="btn-giant btn-take">✔️ YA LA TOMÉ</button>
+      <button type="button" id="alarmSnoozeActionBtn" class="btn-giant btn-snooze">💤 POSPONER 10 MINUTOS</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. CONSTANTES, ALMACENAMIENTO Y UTILIDADES DE SEGURIDAD
+         - Define claves de IndexedDB/LocalStorage (incluyendo retrocompatibilidad
+           con v4 y v3) y funciones de sanitización HTML contra ataques XSS.
+         ========================================================================== */
+      const STORAGE_KEY = 'medialerta_pro_clinico_v4';
+      const LEGACY_KEY = 'medialerta_pro_v3';
+      const THEME_KEY = 'medialerta_theme_pref';
+
+      // Configuración de persistencia binaria de SQLite en IndexedDB
+      const IDB_NAME = 'MediAlertaSQLiteDB';
+      const IDB_STORE = 'sqlite_files';
+      const IDB_KEY = 'medialerta_pro_db';
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // Devuelve fecha en formato ISO local YYYY-MM-DD con desplazamiento de días
+      function getRelativeDateStr(daysOffset = 0) {
+        const d = new Date();
+        d.setDate(d.getDate() + daysOffset);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function getTodayKey() { return getRelativeDateStr(0); }
+
+      function getCurrentHHMM() {
+        const now = new Date();
+        return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      }
+
+      /* ==========================================================================
+         2. GESTIÓN DE TEMA CLARO / OSCURO
+         ========================================================================== */
+      function applyTheme(pref) {
+        const root = document.documentElement;
+        const icon = document.getElementById('themeToggleIcon');
+        const text = document.getElementById('themeToggleText');
+        const isDark = pref === 'dark';
+        if (isDark) root.setAttribute('data-theme', 'dark');
+        else root.removeAttribute('data-theme');
+        if (icon) icon.textContent = isDark ? '☀️' : '🌙';
+        if (text) text.textContent = isDark ? 'Claro' : 'Oscuro';
+      }
+
+      function initTheme() {
+        let saved = null;
+        try { saved = localStorage.getItem(THEME_KEY); } catch {}
+        applyTheme(saved);
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const next = isDark ? 'light' : 'dark';
+        try { localStorage.setItem(THEME_KEY, next); } catch {}
+        applyTheme(next);
+        showToast(next === 'dark' ? '🌙 Modo oscuro activado.' : '☀️ Modo claro activado.');
+      }
+
+      /* ==========================================================================
+         3. ESTADO GLOBAL DE LA APLICACIÓN (LOS 11 MÓDULOS INTEGRADOS)
+         - Inicializa datos demostrativos clínicos realistas y normaliza cualquier
+           estructura importada desde respaldos JSON o versiones anteriores.
+         ========================================================================== */
+      function createDefaultState() {
+        return {
+          patient: {
+            name: 'Juan Carlos Pérez',
+            age: 78,
+            dni: 'DNI 14.258.963',
+            blood: 'O+ | Sin alergias conocidas',
+            diagnoses: ['Hipertensión Arterial (HTA)', 'Diabetes Mellitus Tipo 2', 'Dislipidemia']
+          },
+          caregiver: {
+            name: 'María (Hija)',
+            phone: '+54 9 11 5555-0199',
+            escalationDelaySec: 15
+          },
+          medications: [
+            {
+              id: 'med-1',
+              name: 'Enalapril 10 mg',
+              dose: '1 comprimido',
+              time: '08:00',
+              shape: 'round-white',
+              photo: null,
+              note: 'Tomar en el desayuno con agua.',
+              status: 'pending',
+              lastActionDate: ''
+            },
+            {
+              id: 'med-2',
+              name: 'Metformina 850 mg',
+              dose: '1 comprimido',
+              time: '13:00',
+              shape: 'oval-blue',
+              photo: null,
+              note: 'Tomar junto con el almuerzo.',
+              status: 'pending',
+              lastActionDate: ''
+            }
+          ],
+          vitals: [
+            {
+              id: 'vit-1',
+              date: getTodayKey(),
+              time: '08:05',
+              spo2: 97,
+              glucose: 112,
+              glucoseContext: 'Ayunas',
+              sys: 124,
+              dia: 76,
+              hr: 71,
+              temp: 36.5,
+              condition: 'Control matinal en reposo'
+            }
+          ],
+          appointments: [
+            {
+              id: 'appt-1',
+              category: 'Control Cardiológico',
+              title: 'Cardiología — Control Trimestral',
+              location: 'Consultorio Externo 4',
+              date: getRelativeDateStr(4),
+              time: '09:30',
+              reminderOffsetMin: 60,
+              prep: 'Llevar registro de presión arterial.',
+              status: 'scheduled',
+              triggeredKeys: []
+            }
+          ],
+          labs: [
+            {
+              id: 'lab-1',
+              date: getRelativeDateStr(-7),
+              param: 'Hemoglobina Glicosilada (HbA1c)',
+              value: '6.5 %',
+              ref: 'Meta adulto mayor < 7.5%',
+              flag: 'Normal'
+            }
+          ],
+          photos: [],
+          epicrisis: {
+            admissionReason: 'Seguimiento ambulatorio de patologías crónicas',
+            dischargeStatus: 'Paciente lúcido, estable hemodinámicamente, afebril.',
+            evolutionText: 'Buena tolerancia al esquema farmacológico actual. Controles tensionales y glucémicos dentro de metas terapéuticas.',
+            updatedAt: getTodayKey()
+          }
+        };
+      }
+
+      function normalizeState(raw) {
+        const def = createDefaultState();
+        return {
+          patient: { ...def.patient, ...(raw?.patient || {}), diagnoses: Array.isArray(raw?.patient?.diagnoses) ? raw.patient.diagnoses : def.patient.diagnoses },
+          caregiver: { ...def.caregiver, ...(raw?.caregiver || {}) },
+          medications: Array.isArray(raw?.medications) ? raw.medications : [],
+          vitals: Array.isArray(raw?.vitals) ? raw.vitals : [],
+          appointments: Array.isArray(raw?.appointments) ? raw.appointments : [],
+          labs: Array.isArray(raw?.labs) ? raw.labs : [],
+          photos: Array.isArray(raw?.photos) ? raw.photos : [],
+          epicrisis: { ...def.epicrisis, ...(raw?.epicrisis || {}) }
+        };
+      }
+
+      /* ==========================================================================
+         3.1 CAPA DE PERSISTENCIA SQLITE (sql.js WASM + IndexedDB)
+         - Mantiene el estado en una base de datos relacional SQLite real en
+           memoria y exporta su binario (Uint8Array) a IndexedDB tras cada cambio.
+         - Conserva un respaldo espejo en LocalStorage por compatibilidad.
+         ========================================================================== */
+      let sqliteDb = null;
+
+      // Abre o crea el almacén de IndexedDB para guardar el archivo binario .sqlite
+      function openIDB() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            reject(new Error('IndexedDB no soportado'));
+            return;
+          }
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE);
+            }
+          };
+          req.onsuccess = (e) => resolve(e.target.result);
+          req.onerror = (e) => reject(e.target.error);
+        });
+      }
+
+      // Lee el binario Uint8Array de la base SQLite desde IndexedDB
+      async function loadSQLiteBinaryFromIDB() {
+        try {
+          const idb = await openIDB();
+          return await new Promise((resolve, reject) => {
+            const tx = idb.transaction(IDB_STORE, 'readonly');
+            const store = tx.objectStore(IDB_STORE);
+            const req = store.get(IDB_KEY);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+        } catch {
+          return null;
+        }
+      }
+
+      // Guarda el binario Uint8Array de la base SQLite en IndexedDB
+      async function saveSQLiteBinaryToIDB(uint8Array) {
+        try {
+          const idb = await openIDB();
+          await new Promise((resolve, reject) => {
+            const tx = idb.transaction(IDB_STORE, 'readwrite');
+            const store = tx.objectStore(IDB_STORE);
+            const req = store.put(uint8Array, IDB_KEY);
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+          });
+        } catch (err) {
+          console.warn('No se pudo persistir en IndexedDB:', err);
+        }
+      }
+
+      // Crea las tablas relacionales en SQLite si no existen
+      function ensureSQLiteSchema(db) {
+        db.run(`
+          CREATE TABLE IF NOT EXISTS app_state (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          );
+          CREATE TABLE IF NOT EXISTS medications (
+            id TEXT PRIMARY KEY,
+            name TEXT, dose TEXT, time TEXT, shape TEXT,
+            photo TEXT, note TEXT, status TEXT, lastActionDate TEXT
+          );
+          CREATE TABLE IF NOT EXISTS vitals (
+            id TEXT PRIMARY KEY,
+            date TEXT, time TEXT, spo2 INTEGER, glucose INTEGER,
+            glucoseContext TEXT, sys INTEGER, dia INTEGER, hr INTEGER,
+            temp REAL, condition TEXT
+          );
+          CREATE TABLE IF NOT EXISTS appointments (
+            id TEXT PRIMARY KEY,
+            category TEXT, title TEXT, location TEXT, date TEXT, time TEXT,
+            reminderOffsetMin INTEGER, prep TEXT, status TEXT, triggeredKeys TEXT
+          );
+          CREATE TABLE IF NOT EXISTS labs (
+            id TEXT PRIMARY KEY,
+            date TEXT, param TEXT, value TEXT, ref TEXT, flag TEXT
+          );
+          CREATE TABLE IF NOT EXISTS photos (
+            id TEXT PRIMARY KEY,
+            title TEXT, category TEXT, date TEXT, dataUrl TEXT
+          );
+        `);
+      }
+
+      // Sincroniza el objeto appState hacia las tablas SQLite y persiste en IndexedDB
+      function syncStateToSQLite() {
+        if (!sqliteDb) return;
+        try {
+          sqliteDb.run('BEGIN TRANSACTION;');
+
+          // Guardar secciones de configuración y epicrisis en app_state
+          const stmtMeta = sqliteDb.prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?);');
+          stmtMeta.run(['patient', JSON.stringify(appState.patient)]);
+          stmtMeta.run(['caregiver', JSON.stringify(appState.caregiver)]);
+          stmtMeta.run(['epicrisis', JSON.stringify(appState.epicrisis)]);
+          stmtMeta.free();
+
+          // Sincronizar tabla medications
+          sqliteDb.run('DELETE FROM medications;');
+          const stmtMed = sqliteDb.prepare('INSERT INTO medications (id, name, dose, time, shape, photo, note, status, lastActionDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);');
+          for (const m of appState.medications) {
+            stmtMed.run([m.id, m.name, m.dose, m.time, m.shape || 'round-white', m.photo || null, m.note || '', m.status || 'pending', m.lastActionDate || '']);
+          }
+          stmtMed.free();
+
+          // Sincronizar tabla vitals
+          sqliteDb.run('DELETE FROM vitals;');
+          const stmtVit = sqliteDb.prepare('INSERT INTO vitals (id, date, time, spo2, glucose, glucoseContext, sys, dia, hr, temp, condition) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);');
+          for (const v of appState.vitals) {
+            stmtVit.run([v.id, v.date, v.time, v.spo2, v.glucose, v.glucoseContext || '—', v.sys, v.dia, v.hr, v.temp, v.condition || '']);
+          }
+          stmtVit.free();
+
+          // Sincronizar tabla appointments
+          sqliteDb.run('DELETE FROM appointments;');
+          const stmtAppt = sqliteDb.prepare('INSERT INTO appointments (id, category, title, location, date, time, reminderOffsetMin, prep, status, triggeredKeys) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);');
+          for (const a of appState.appointments) {
+            stmtAppt.run([a.id, a.category, a.title, a.location || '', a.date, a.time, a.reminderOffsetMin || 0, a.prep || '', a.status || 'scheduled', JSON.stringify(a.triggeredKeys || [])]);
+          }
+          stmtAppt.free();
+
+          // Sincronizar tabla labs
+          sqliteDb.run('DELETE FROM labs;');
+          const stmtLab = sqliteDb.prepare('INSERT INTO labs (id, date, param, value, ref, flag) VALUES (?, ?, ?, ?, ?, ?);');
+          for (const l of appState.labs) {
+            stmtLab.run([l.id, l.date, l.param, l.value, l.ref || '', l.flag || 'Normal']);
+          }
+          stmtLab.free();
+
+          // Sincronizar tabla photos
+          sqliteDb.run('DELETE FROM photos;');
+          const stmtPho = sqliteDb.prepare('INSERT INTO photos (id, title, category, date, dataUrl) VALUES (?, ?, ?, ?, ?);');
+          for (const p of appState.photos) {
+            stmtPho.run([p.id, p.title, p.category, p.date, p.dataUrl]);
+          }
+          stmtPho.free();
+
+          sqliteDb.run('COMMIT;');
+
+          // Exportar binario SQLite y guardarlo en IndexedDB de forma asíncrona
+          const binaryData = sqliteDb.export();
+          saveSQLiteBinaryToIDB(binaryData);
+        } catch (err) {
+          try { sqliteDb.run('ROLLBACK;'); } catch {}
+          console.error('Error sincronizando SQLite:', err);
+        }
+      }
+
+      // Reconstruye el objeto appState leyendo directamente desde las tablas SQLite
+      function readStateFromSQLite() {
+        const def = createDefaultState();
+        const result = {
+          patient: def.patient,
+          caregiver: def.caregiver,
+          epicrisis: def.epicrisis,
+          medications: [],
+          vitals: [],
+          appointments: [],
+          labs: [],
+          photos: []
+        };
+
+        const metaRes = sqliteDb.exec('SELECT key, value FROM app_state;');
+        if (metaRes.length > 0) {
+          for (const row of metaRes[0].values) {
+            try {
+              if (row[0] === 'patient') result.patient = JSON.parse(row[1]);
+              if (row[0] === 'caregiver') result.caregiver = JSON.parse(row[1]);
+              if (row[0] === 'epicrisis') result.epicrisis = JSON.parse(row[1]);
+            } catch {}
+          }
+        }
+
+        const medRes = sqliteDb.exec('SELECT id, name, dose, time, shape, photo, note, status, lastActionDate FROM medications;');
+        if (medRes.length > 0) {
+          result.medications = medRes[0].values.map(r => ({
+            id: r[0], name: r[1], dose: r[2], time: r[3], shape: r[4],
+            photo: r[5], note: r[6], status: r[7], lastActionDate: r[8]
+          }));
+        }
+
+        const vitRes = sqliteDb.exec('SELECT id, date, time, spo2, glucose, glucoseContext, sys, dia, hr, temp, condition FROM vitals;');
+        if (vitRes.length > 0) {
+          result.vitals = vitRes[0].values.map(r => ({
+            id: r[0], date: r[1], time: r[2], spo2: r[3], glucose: r[4],
+            glucoseContext: r[5], sys: r[6], dia: r[7], hr: r[8], temp: r[9], condition: r[10]
+          }));
+        }
+
+        const apptRes = sqliteDb.exec('SELECT id, category, title, location, date, time, reminderOffsetMin, prep, status, triggeredKeys FROM appointments;');
+        if (apptRes.length > 0) {
+          result.appointments = apptRes[0].values.map(r => {
+            let keys = [];
+            try { keys = JSON.parse(r[9] || '[]'); } catch {}
+            return {
+              id: r[0], category: r[1], title: r[2], location: r[3], date: r[4],
+              time: r[5], reminderOffsetMin: r[6], prep: r[7], status: r[8], triggeredKeys: keys
+            };
+          });
+        }
+
+        const labRes = sqliteDb.exec('SELECT id, date, param, value, ref, flag FROM labs;');
+        if (labRes.length > 0) {
+          result.labs = labRes[0].values.map(r => ({
+            id: r[0], date: r[1], param: r[2], value: r[3], ref: r[4], flag: r[5]
+          }));
+        }
+
+        const phoRes = sqliteDb.exec('SELECT id, title, category, date, dataUrl FROM photos;');
+        if (phoRes.length > 0) {
+          result.photos = phoRes[0].values.map(r => ({
+            id: r[0], title: r[1], category: r[2], date: r[3], dataUrl: r[4]
+          }));
+        }
+
+        return normalizeState(result);
+      }
+
+      // Carga inicial síncrona desde LocalStorage como respaldo inmediato antes de montar WASM
+      function loadLegacyStateSync() {
+        try {
+          const v4 = localStorage.getItem(STORAGE_KEY);
+          if (v4) return normalizeState(JSON.parse(v4));
+          const v3 = localStorage.getItem(LEGACY_KEY);
+          if (v3) return normalizeState(JSON.parse(v3));
+          return createDefaultState();
+        } catch {
+          return createDefaultState();
+        }
+      }
+
+      // Inicializa el motor SQLite WebAssembly y restaura la base desde IndexedDB
+      async function initSQLiteDatabase() {
+        try {
+          if (typeof window.initSqlJs !== 'function') {
+            console.warn('sql.js no disponible; operando con respaldo LocalStorage.');
+            return;
+          }
+          const SQL = await window.initSqlJs({
+            locateFile: (file) => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+          });
+
+          const savedBinary = await loadSQLiteBinaryFromIDB();
+          if (savedBinary && savedBinary.byteLength > 0) {
+            sqliteDb = new SQL.Database(new Uint8Array(savedBinary));
+            ensureSQLiteSchema(sqliteDb);
+            appState = readStateFromSQLite();
+            renderAll();
+          } else {
+            sqliteDb = new SQL.Database();
+            ensureSQLiteSchema(sqliteDb);
+            syncStateToSQLite();
+          }
+        } catch (err) {
+          console.warn('Fallback a LocalStorage por error al iniciar SQLite WASM:', err);
+        }
+      }
+
+      let appState = loadLegacyStateSync();
+      const runtime = {
+        activeView: 'menu',
+        activeAlarm: null,
+        audioCtx: null,
+        alarmInterval: null,
+        escalationTimeout: null,
+        snoozeTimeout: null,
+        toastTimeout: null,
+        lastTriggeredMinute: '',
+        userEditedVitalsTime: false
+      };
+
+      function saveState() {
+        // 1. Persistir en SQLite WASM + IndexedDB
+        syncStateToSQLite();
+        // 2. Mantener espejo en LocalStorage para máxima compatibilidad
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch {
+          showToast('⚠️ Memoria llena. Exporte una copia de seguridad.');
+        }
+        renderAll();
+      }
+
+      // Reinicia automáticamente el estado de las tomas cuando cambia el día calendario
+      function ensureDailyReset() {
+        const today = getTodayKey();
+        let changed = false;
+        appState.medications.forEach(m => {
+          if (m.lastActionDate && m.lastActionDate !== today) {
+            m.status = 'pending';
+            m.lastActionDate = '';
+            changed = true;
+          }
+        });
+        if (changed) saveState();
+      }
+
+      /* ==========================================================================
+         4. NAVEGACIÓN ENTRE EL MENÚ PRINCIPAL Y LOS 11 MÓDULOS
+         ========================================================================== */
+      const VIEW_MAP = {
+        menu: 'viewMenu',
+        manual: 'viewManual',
+        vitals: 'viewVitals',
+        patients: 'viewPatients',
+        history: 'viewHistory',
+        prescriptions: 'viewPrescriptions',
+        certificates: 'viewCertificates',
+        photos: 'viewPhotos',
+        appointments: 'viewAppointments',
+        epicrisis: 'viewEpicrisis',
+        laboratory: 'viewLaboratory',
+        about: 'viewAbout'
+      };
+
+      function navigateTo(viewKey) {
+        const targetId = VIEW_MAP[viewKey] || 'viewMenu';
+        runtime.activeView = viewKey;
+
+        Object.entries(VIEW_MAP).forEach(([key, id]) => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.classList.toggle('active', key === viewKey);
+            el.classList.toggle('print-target', key === viewKey);
+          }
+        });
+
+        const topBackBtn = document.getElementById('btnTopBackMenu');
+        if (topBackBtn) {
+          topBackBtn.style.display = viewKey === 'menu' ? 'none' : 'inline-flex';
+        }
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (viewKey === 'vitals') syncDeviceDateTime(false);
+        if (viewKey === 'certificates') renderCertificatePreview();
+        if (viewKey === 'epicrisis') renderEpicrisisView();
+      }
+
+      /* ==========================================================================
+         5. COMPRESIÓN DE IMÁGENES E ILUSTRACIONES DE PASTILLAS (SVG)
+         ========================================================================== */
+      function compressImageFile(file, maxDim = 420, quality = 0.78) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              let { width, height } = img;
+              if (width > height && width > maxDim) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else if (height > maxDim) {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = () => resolve(e.target.result);
+            img.src = e.target.result;
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getPillGraphicHTML(med) {
+        if (med.photo) return `<img src="${escapeHtml(med.photo)}" alt="${escapeHtml(med.name)}">`;
+        switch (med.shape) {
+          case 'oval-blue':
+            return `<svg width="84" height="84" viewBox="0 0 100 100"><rect x="14" y="32" width="72" height="36" rx="18" fill="#3498DB" stroke="#1E3A8A" stroke-width="4"/><line x1="50" y1="34" x2="50" y2="66" stroke="#DBEAFE" stroke-width="3"/></svg>`;
+          case 'capsule-red':
+            return `<svg width="84" height="84" viewBox="0 0 100 100"><g transform="rotate(-30 50 50)"><rect x="14" y="34" width="36" height="32" rx="16" fill="#DC2626" stroke="#7F1D1D" stroke-width="3.5"/><rect x="46" y="34" width="40" height="32" rx="16" fill="#F8FAFC" stroke="#334155" stroke-width="3.5"/></g></svg>`;
+          case 'round-yellow':
+            return `<svg width="84" height="84" viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" fill="#FACC15" stroke="#854D0E" stroke-width="4"/><line x1="22" y1="50" x2="78" y2="50" stroke="#A16207" stroke-width="3"/></svg>`;
+          default:
+            return `<svg width="84" height="84" viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" fill="#F8FAFC" stroke="#334155" stroke-width="4"/><line x1="22" y1="50" x2="78" y2="50" stroke="#94A3B8" stroke-width="3"/></svg>`;
+        }
+      }
+
+      /* ==========================================================================
+         6. MOTOR DE AUDIO (WEB AUDIO API) Y ALARMAS EN PANTALLA COMPLETA
+         ========================================================================== */
+      function startAlarmSound() {
+        try {
+          if (!runtime.audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) runtime.audioCtx = new Ctx();
+          }
+          if (!runtime.audioCtx) return;
+          if (runtime.audioCtx.state === 'suspended') runtime.audioCtx.resume();
+          stopAlarmSound();
+          playChime();
+          runtime.alarmInterval = setInterval(playChime, 2800);
+        } catch {}
+      }
+
+      function playChime() {
+        if (!runtime.audioCtx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const now = runtime.audioCtx.currentTime;
+        notes.forEach((f, i) => {
+          const osc = runtime.audioCtx.createOscillator();
+          const gain = runtime.audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.22);
+          gain.gain.setValueAtTime(0.001, now + i * 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.3, now + i * 0.22 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.22 + 0.45);
+          osc.connect(gain);
+          gain.connect(runtime.audioCtx.destination);
+          osc.start(now + i * 0.22);
+          osc.stop(now + i * 0.22 + 0.46);
+        });
+      }
+
+      function stopAlarmSound() {
+        if (runtime.alarmInterval) {
+          clearInterval(runtime.alarmInterval);
+          runtime.alarmInterval = null;
+        }
+      }
+
+      function triggerAlarm(medId) {
+        const med = appState.medications.find(m => m.id === medId);
+        if (!med) return;
+        runtime.activeAlarm = { type: 'medication', id: med.id };
+
+        document.getElementById('alarmRingBadge').textContent = '🔔 HORA DE SU MEDICACIÓN';
+        document.getElementById('alarmMedName').textContent = med.name;
+        document.getElementById('alarmMedDose').textContent = med.dose.toUpperCase();
+        document.getElementById('alarmMedNote').textContent = med.note || 'Tomar según indicación médica';
+        document.getElementById('alarmPillVisual').innerHTML = getPillGraphicHTML(med);
+        document.getElementById('escalationBanner').style.display = 'none';
+        document.getElementById('alarmPrimaryActionBtn').textContent = '✔️ YA LA TOMÉ';
+        document.getElementById('alarmOverlay').classList.add('active');
+
+        startAlarmSound();
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(`Es hora de tomar ${med.name}. Dosis: ${med.dose}.`);
+            u.lang = 'es-ES';
+            window.speechSynthesis.speak(u);
+          } catch {}
+        }
+
+        if (runtime.escalationTimeout) clearTimeout(runtime.escalationTimeout);
+        const delayMs = (Number(appState.caregiver.escalationDelaySec) || 15) * 1000;
+        runtime.escalationTimeout = setTimeout(() => {
+          if (!runtime.activeAlarm) return;
+          const b = document.getElementById('escalationBanner');
+          b.style.display = 'block';
+          b.textContent = `🚨 SIN RESPUESTA: Avisando a ${appState.caregiver.name || 'Cuidador'} por toma pendiente de ${med.name}.`;
+        }, delayMs);
+      }
+
+      function triggerAppointmentAlarm(apptId, label = 'Recordatorio de Cita') {
+        const appt = appState.appointments.find(a => a.id === apptId);
+        if (!appt) return;
+        runtime.activeAlarm = { type: 'appointment', id: appt.id };
+
+        document.getElementById('alarmRingBadge').textContent = `🗓️ ${label.toUpperCase()}`;
+        document.getElementById('alarmMedName').textContent = appt.title;
+        document.getElementById('alarmMedDose').textContent = `${appt.date} • ${appt.time} HS`;
+        document.getElementById('alarmMedNote').textContent = `${appt.location || ''} ${appt.prep ? '— ' + appt.prep : ''}`;
+        document.getElementById('alarmPillVisual').innerHTML = `<span style="font-size:3.5rem;" aria-hidden="true">🗓️</span>`;
+        document.getElementById('escalationBanner').style.display = 'none';
+        document.getElementById('alarmPrimaryActionBtn').textContent = '✔️ ENTERADO';
+        document.getElementById('alarmOverlay').classList.add('active');
+        startAlarmSound();
+      }
+
+      function closeAlarmOverlay() {
+        stopAlarmSound();
+        if (runtime.escalationTimeout) clearTimeout(runtime.escalationTimeout);
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        document.getElementById('alarmOverlay').classList.remove('active');
+        runtime.activeAlarm = null;
+      }
+
+      /* ==========================================================================
+         7. GRÁFICAS SVG DE HISTORIA CLÍNICA (CURVAS DE EVOLUCIÓN)
+         ========================================================================== */
+      function buildLineChartSVG({ records, series, yMin, yMax, targetBand, unit }) {
+        const valid = records.filter(r => series.some(s => r[s.key] !== null && r[s.key] !== undefined));
+        if (valid.length === 0) return `<p style="color:var(--text-muted); padding:12px; text-align:center;">Sin mediciones de ${escapeHtml(unit)}.</p>`;
+
+        const w = 740, h = 200, pL = 44, pR = 20, pT = 18, pB = 36;
+        const plotW = w - pL - pR, plotH = h - pT - pB;
+        const mapY = (v) => pT + plotH - ((Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin)) * plotH;
+        const mapX = (i, n) => n <= 1 ? pL + plotW / 2 : pL + (i / (n - 1)) * plotW;
+
+        let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-height:215px; display:block;">`;
+        if (targetBand) {
+          const y1 = mapY(targetBand.high), y2 = mapY(targetBand.low);
+          svg += `<rect x="${pL}" y="${y1}" width="${plotW}" height="${Math.max(2, y2 - y1)}" fill="#22C55E" opacity="0.20"/>`;
+        }
+        for (let i = 0; i <= 4; i++) {
+          const val = Math.round(yMin + ((yMax - yMin) / 4) * i);
+          const y = mapY(val);
+          svg += `<line x1="${pL}" y1="${y}" x2="${pL + plotW}" y2="${y}" stroke="currentColor" stroke-opacity="0.16"/>`;
+          svg += `<text x="${pL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.8">${val}</text>`;
+        }
+        valid.forEach((r, i) => {
+          svg += `<text x="${mapX(i, valid.length)}" y="${h - 14}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">${escapeHtml(r.date.slice(5))}</text>`;
+        });
+        series.forEach(s => {
+          const pts = valid.map((r, i) => r[s.key] != null ? { x: mapX(i, valid.length), y: mapY(r[s.key]), v: r[s.key] } : null).filter(Boolean);
+          if (pts.length > 1) {
+            svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2.8" points="${pts.map(p => `${p.x},${p.y}`).join(' ')}"/>`;
+          }
+          pts.forEach(p => {
+            svg += `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${s.color}" stroke="#FFF" stroke-width="1.5"/>`;
+            svg += `<text x="${p.x}" y="${p.y - 8}" text-anchor="middle" font-size="10" fill="${s.color}" font-weight="800">${p.v}</text>`;
+          });
+        });
+        svg += `</svg>`;
+        return svg;
+      }
+
+      /* ==========================================================================
+         8. RENDERIZADO SINCRONIZADO DE TODOS LOS MÓDULOS
+         ========================================================================== */
+      function getNextMedication() {
+        const sorted = [...appState.medications].sort((a, b) => a.time.localeCompare(b.time));
+        return sorted.find(m => m.status !== 'taken') || sorted[0] || null;
+      }
+
+      function syncDeviceDateTime(force = false) {
+        const dIn = document.getElementById('vitalDate');
+        const tIn = document.getElementById('vitalTime');
+        const prev = document.getElementById('vitalAutoClockPreview');
+        if (!dIn || !tIn) return;
+        if (force) runtime.userEditedVitalsTime = false;
+        if (runtime.userEditedVitalsTime) {
+          if (prev) prev.textContent = `Manual: ${dIn.value} ${tIn.value} hs`;
+          return;
+        }
+        dIn.value = getTodayKey();
+        tIn.value = getCurrentHHMM();
+        if (prev) prev.textContent = `Copiada del equipo: ${dIn.value} ${tIn.value} hs`;
+      }
+
+      // Resalta automáticamente signos vitales fuera de rangos fisiológicos seguros
+      function formatVitalAlerts(v) {
+        const spo2Html = v.spo2 !== null ? (v.spo2 < 94 ? `<span class="val-alert">${v.spo2}%</span>` : `${v.spo2}%`) : '—';
+        const glucoseHtml = v.glucose !== null ? ((v.glucose < 70 || v.glucose > 180) ? `<span class="val-alert">${v.glucose} mg/dL</span>` : `${v.glucose} mg/dL`) : '—';
+        const bpHtml = (v.sys && v.dia) ? ((v.sys >= 140 || v.dia >= 90 || v.sys < 90) ? `<span class="val-alert">${v.sys}/${v.dia}</span>` : `${v.sys}/${v.dia}`) : '—';
+        return { spo2Html, glucoseHtml, bpHtml };
+      }
+
+      function renderAll() {
+        renderLauncherSummary();
+        renderPrescriptionsView();
+        renderVitalsView();
+        renderPatientsView();
+        renderHistoryView();
+        renderCertificatePreview();
+        renderPhotosGallery();
+        renderAppointmentsView();
+        renderEpicrisisView();
+        renderLabsView();
+      }
+
+      function renderLauncherSummary() {
+        document.getElementById('launcherPatientName').textContent = appState.patient.name || 'Sin configurar';
+        const nextMed = getNextMedication();
+        document.getElementById('launcherNextMedInfo').textContent = nextMed ? `${nextMed.time} hs — ${nextMed.name}` : 'Sin recetas';
+
+        const totalMeds = appState.medications.length;
+        const takenMeds = appState.medications.filter(m => m.status === 'taken').length;
+        document.getElementById('tileMedsBadge').textContent = `${takenMeds}/${totalMeds}`;
+        document.getElementById('tilePhotosBadge').textContent = String(appState.photos.length);
+        const pendingAppts = appState.appointments.filter(a => a.status === 'scheduled').length;
+        document.getElementById('tileApptsBadge').textContent = String(pendingAppts);
+      }
+
+      function renderPrescriptionsView() {
+        const total = appState.medications.length;
+        const taken = appState.medications.filter(m => m.status === 'taken').length;
+        const pct = total > 0 ? Math.round((taken / total) * 100) : 0;
+        document.getElementById('elderProgressText').textContent = `${taken} de ${total} completadas (${pct}%)`;
+        document.getElementById('elderProgressFill').style.width = `${pct}%`;
+
+        const nextMed = getNextMedication();
+        const badge = document.getElementById('nextMedBadge');
+        const nameEl = document.getElementById('nextMedName');
+        const doseEl = document.getElementById('nextMedDose');
+        const noteEl = document.getElementById('nextMedNote');
+        const visEl = document.getElementById('nextMedVisual');
+
+        if (!nextMed) {
+          badge.textContent = 'Sin recetas activas';
+          nameEl.textContent = 'No hay medicamentos cargados';
+          doseEl.textContent = '—';
+          noteEl.textContent = 'Agregue recetas en el formulario inferior.';
+          visEl.innerHTML = '';
+        } else {
+          badge.textContent = (total > 0 && taken === total) ? '✔️ Todas las tomas de hoy completadas' : `⏰ Próxima toma: ${nextMed.time} hs`;
+          nameEl.textContent = nextMed.name;
+          doseEl.textContent = nextMed.dose;
+          noteEl.textContent = nextMed.note || 'Tomar según indicación.';
+          visEl.innerHTML = getPillGraphicHTML(nextMed);
+        }
+
+        const sorted = [...appState.medications].sort((a, b) => a.time.localeCompare(b.time));
+        const todayList = document.getElementById('elderTodayList');
+        const adminList = document.getElementById('caregiverMedList');
+
+        if (sorted.length === 0) {
+          todayList.innerHTML = '<p style="color:var(--text-muted);">Sin tomas programadas.</p>';
+          adminList.innerHTML = '<p style="color:var(--text-muted);">Sin medicamentos cargados.</p>';
+          return;
+        }
+
+        todayList.innerHTML = sorted.map(m => {
+          const isTaken = m.status === 'taken';
+          return `
+            <div class="schedule-item ${isTaken ? 'taken' : ''}">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span class="schedule-time">${escapeHtml(m.time)}</span>
+                <div>
+                  <div style="font-weight:800;">${escapeHtml(m.name)}</div>
+                  <div style="font-size:0.88rem; color:var(--text-secondary);">${escapeHtml(m.dose)}</div>
+                </div>
+              </div>
+              <button type="button" class="status-pill ${isTaken ? 'status-taken' : 'status-pending'}" data-toggle-med="${escapeHtml(m.id)}">
+                ${isTaken ? '✔️ Tomada' : '⏳ Marcar tomada'}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        adminList.innerHTML = sorted.map(m => `
+          <div class="schedule-item">
+            <div><strong>${escapeHtml(m.time)} hs — ${escapeHtml(m.name)}</strong> (${escapeHtml(m.dose)})</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-sm btn-outline" data-test-med="${escapeHtml(m.id)}">🔔 Probar</button>
+              <button type="button" class="btn-sm btn-outline" data-edit-med="${escapeHtml(m.id)}">✏️ Editar</button>
+              <button type="button" class="btn-sm btn-danger" data-delete-med="${escapeHtml(m.id)}">Eliminar</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderVitalsView() {
+        const tbody = document.getElementById('caregiverVitalsBody');
+        const rev = [...appState.vitals].reverse();
+        if (rev.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Sin signos vitales registrados.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rev.map(v => {
+          const { spo2Html, glucoseHtml, bpHtml } = formatVitalAlerts(v);
+          return `
+            <tr>
+              <td><strong>${escapeHtml(v.date)}</strong> ${escapeHtml(v.time)} hs</td>
+              <td>${spo2Html}</td>
+              <td>${glucoseHtml}</td>
+              <td>${bpHtml !== '—' ? bpHtml + ' mmHg' : '—'}</td>
+              <td>${v.hr ? v.hr + ' lpm' : '—'} ${v.temp ? '• ' + v.temp + '°C' : ''}</td>
+              <td>${escapeHtml(v.condition)}</td>
+              <td><button type="button" class="btn-sm btn-danger" data-delete-vital="${escapeHtml(v.id)}">Borrar</button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderPatientsView() {
+        document.getElementById('patientName').value = appState.patient.name;
+        document.getElementById('patientAgeYears').value = appState.patient.age;
+        document.getElementById('patientDni').value = appState.patient.dni || '';
+        document.getElementById('patientBlood').value = appState.patient.blood || '';
+        document.getElementById('caregiverName').value = appState.caregiver.name;
+        document.getElementById('caregiverPhone').value = appState.caregiver.phone;
+        document.getElementById('escalationDelay').value = String(appState.caregiver.escalationDelaySec);
+
+        const chipsEl = document.getElementById('patientDiagnosesChips');
+        chipsEl.innerHTML = appState.patient.diagnoses.length === 0
+          ? '<span style="color:var(--text-muted); font-size:0.84rem;">Sin diagnósticos cargados.</span>'
+          : appState.patient.diagnoses.map((dx, i) => `
+              <span class="dx-chip">
+                <span>${escapeHtml(dx)}</span>
+                <button type="button" data-remove-dx="${i}">×</button>
+              </span>
+            `).join('');
+      }
+
+      function renderHistoryView() {
+        const dxText = appState.patient.diagnoses.join(' • ') || 'Sin especificar';
+        document.getElementById('printHistoryMeta').textContent = `Paciente: ${appState.patient.name || '—'} | Edad: ${appState.patient.age || '—'} años | Fecha: ${getTodayKey()}`;
+        document.getElementById('medicalPatientSummaryBox').innerHTML = `
+          <div><strong>Paciente:</strong> ${escapeHtml(appState.patient.name || 'No especificado')} (${escapeHtml(appState.patient.age || '—')} años) — ${escapeHtml(appState.patient.dni || '')}</div>
+          <div><strong>Grupo / Alergias:</strong> ${escapeHtml(appState.patient.blood || 'No registrado')}</div>
+          <div><strong>Diagnósticos:</strong> ${escapeHtml(dxText)}</div>
+          <div><strong>Cuidador:</strong> ${escapeHtml(appState.caregiver.name || '—')} (${escapeHtml(appState.caregiver.phone || '—')})</div>
+        `;
+
+        const totalMeds = appState.medications.length;
+        const takenMeds = appState.medications.filter(m => m.status === 'taken').length;
+        const adh = totalMeds > 0 ? Math.round((takenMeds / totalMeds) * 100) : 100;
+        const last = appState.vitals[appState.vitals.length - 1] || null;
+
+        document.getElementById('medicalKpiGrid').innerHTML = `
+          <div class="kpi-card"><div class="kpi-title">Adherencia Hoy</div><div class="kpi-value">${adh}%</div></div>
+          <div class="kpi-card"><div class="kpi-title">Última Presión</div><div class="kpi-value">${last?.sys && last?.dia ? `${last.sys}/${last.dia}` : '—'}</div></div>
+          <div class="kpi-card"><div class="kpi-title">Última Glicemia</div><div class="kpi-value">${last?.glucose ? `${last.glucose} mg/dL` : '—'}</div></div>
+          <div class="kpi-card"><div class="kpi-title">Última SpO₂</div><div class="kpi-value">${last?.spo2 ? `${last.spo2}%` : '—'}</div></div>
+        `;
+
+        const rev = [...appState.vitals].reverse();
+        document.getElementById('medicalVitalsTableBody').innerHTML = rev.length === 0
+          ? '<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">Sin mediciones registradas.</td></tr>'
+          : rev.map(v => {
+              const { spo2Html, glucoseHtml, bpHtml } = formatVitalAlerts(v);
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(v.date)}</strong> ${escapeHtml(v.time)}</td>
+                  <td>${spo2Html}</td>
+                  <td>${glucoseHtml}</td>
+                  <td>${escapeHtml(v.glucoseContext || '—')}</td>
+                  <td>${bpHtml}</td>
+                  <td>${v.hr ?? '—'}</td>
+                  <td>${v.temp ?? '—'}</td>
+                  <td>${escapeHtml(v.condition || '—')}</td>
+                </tr>
+              `;
+            }).join('');
+
+        document.getElementById('chartGlucoseContainer').innerHTML = buildLineChartSVG({
+          records: appState.vitals, series: [{ key: 'glucose', color: '#DC2626' }],
+          yMin: 50, yMax: 260, targetBand: { low: 70, high: 130 }, unit: 'Glicemia'
+        });
+        document.getElementById('chartSpo2Container').innerHTML = buildLineChartSVG({
+          records: appState.vitals, series: [{ key: 'spo2', color: '#3498DB' }, { key: 'hr', color: '#0D9488' }],
+          yMin: 50, yMax: 130, targetBand: { low: 94, high: 100 }, unit: 'SpO₂ y Pulso'
+        });
+        document.getElementById('chartBpContainer').innerHTML = buildLineChartSVG({
+          records: appState.vitals, series: [{ key: 'sys', color: '#DC2626' }, { key: 'dia', color: '#2563EB' }],
+          yMin: 40, yMax: 200, targetBand: { low: 70, high: 130 }, unit: 'Presión Arterial'
+        });
+      }
+
+      function renderCertificatePreview() {
+        const type = document.getElementById('certType')?.value || 'CONSTANCIA DE TRATAMIENTO CRÓNICO';
+        const days = document.getElementById('certDays')?.value || 'Uso continuo';
+        const doc = document.getElementById('certDoctor')?.value || 'Enfermero Cuidador';
+        const notes = document.getElementById('certNotes')?.value || 'Requiere seguimiento periódico y adherencia terapéutica.';
+        const dx = appState.patient.diagnoses.join(', ') || 'Patología crónica en seguimiento';
+        const meds = appState.medications.map(m => `${m.name} (${m.dose} - ${m.time} hs)`).join('; ') || 'Según indicación médica';
+
+        document.getElementById('certificatePreviewBox').innerHTML = `
+          <div style="text-align:center; border-bottom:1.5px solid var(--border-strong); padding-bottom:10px; margin-bottom:14px;">
+            <strong style="font-size:1.15rem; color:var(--tile-blue);">${escapeHtml(type)}</strong><br>
+            <span style="font-size:0.85rem; color:var(--text-muted);">Fecha de emisión: ${getTodayKey()}</span>
+          </div>
+          <p style="margin-bottom:10px;">
+            Por la presente se deja constancia que el/la paciente <strong>${escapeHtml(appState.patient.name || '________________')}</strong>,
+            de <strong>${escapeHtml(appState.patient.age || '__')} años</strong> (${escapeHtml(appState.patient.dni || 'Documento no consignado')}),
+            presenta diagnóstico de: <strong>${escapeHtml(dx)}</strong>.
+          </p>
+          <p style="margin-bottom:10px;">
+            <strong>Esquema farmacológico activo:</strong> ${escapeHtml(meds)}.
+          </p>
+          <p style="margin-bottom:10px;">
+            <strong>Vigencia / Reposo indicado:</strong> ${escapeHtml(days)}.<br>
+            <strong>Observaciones:</strong> ${escapeHtml(notes)}
+          </p>
+          <div style="margin-top:24px; text-align:right; font-weight:800;">
+            ____________________________________<br>
+            ${escapeHtml(doc)}
+          </div>
+        `;
+      }
+
+      function renderPhotosGallery() {
+        const gal = document.getElementById('clinicalPhotosGallery');
+        if (appState.photos.length === 0) {
+          gal.innerHTML = '<p style="color:var(--text-muted);">No hay fotos o informes adjuntos todavía.</p>';
+          return;
+        }
+        gal.innerHTML = [...appState.photos].reverse().map(p => `
+          <div class="doc-photo-card">
+            <img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.title)}">
+            <div class="doc-photo-body">
+              <div>
+                <span style="font-size:0.74rem; font-weight:800; color:var(--tile-blue);">${escapeHtml(p.category)} • ${escapeHtml(p.date)}</span>
+                <div style="font-weight:800; margin-top:2px;">${escapeHtml(p.title)}</div>
+              </div>
+              <button type="button" class="btn-sm btn-danger" data-delete-photo="${escapeHtml(p.id)}">Eliminar</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderAppointmentsView() {
+        const sorted = [...appState.appointments].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+        const tbody = document.getElementById('appointmentsTableBody');
+        if (sorted.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Sin citas programadas.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = sorted.map(a => `
+          <tr>
+            <td><strong>${escapeHtml(a.date)}</strong> ${escapeHtml(a.time)} hs</td>
+            <td>${escapeHtml(a.category)}</td>
+            <td><strong>${escapeHtml(a.title)}</strong></td>
+            <td>${escapeHtml(a.location || '—')}</td>
+            <td>${escapeHtml(a.prep || '—')}</td>
+            <td style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn-sm btn-outline" data-test-appt="${escapeHtml(a.id)}">🔔</button>
+              <button type="button" class="btn-sm btn-success-sm" data-toggle-appt="${escapeHtml(a.id)}">${a.status === 'completed' ? 'Reabrir' : 'Realizada'}</button>
+              <button type="button" class="btn-sm btn-danger" data-delete-appt="${escapeHtml(a.id)}">Borrar</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      function renderEpicrisisView() {
+        document.getElementById('epiAdmissionReason').value = appState.epicrisis.admissionReason || '';
+        document.getElementById('epiDischargeStatus').value = appState.epicrisis.dischargeStatus || '';
+        document.getElementById('epiEvolutionText').value = appState.epicrisis.evolutionText || '';
+
+        const medsList = appState.medications.map(m => `<li><strong>${escapeHtml(m.name)}</strong> — ${escapeHtml(m.dose)} (${escapeHtml(m.time)} hs)</li>`).join('') || '<li>Sin medicación registrada.</li>';
+        document.getElementById('epicrisisConsolidatedBox').innerHTML = `
+          <p><strong>Paciente:</strong> ${escapeHtml(appState.patient.name || '—')} (${escapeHtml(appState.patient.age || '—')} años) | <strong>Actualizado:</strong> ${escapeHtml(appState.epicrisis.updatedAt || getTodayKey())}</p>
+          <p><strong>Diagnósticos:</strong> ${escapeHtml(appState.patient.diagnoses.join(' • ') || 'Sin especificar')}</p>
+          <p><strong>Motivo de seguimiento:</strong> ${escapeHtml(appState.epicrisis.admissionReason || '—')}</p>
+          <p><strong>Estado clínico actual:</strong> ${escapeHtml(appState.epicrisis.dischargeStatus || '—')}</p>
+          <p><strong>Resumen evolutivo:</strong> ${escapeHtml(appState.epicrisis.evolutionText || '—')}</p>
+          <div style="margin-top:8px;"><strong>Plan Farmacológico Indicado:</strong><ul style="padding-left:20px; margin-top:4px;">${medsList}</ul></div>
+        `;
+      }
+
+      function renderLabsView() {
+        const tbody = document.getElementById('labTableBody');
+        const rev = [...appState.labs].reverse();
+        if (rev.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Sin estudios de laboratorio cargados.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rev.map(l => `
+          <tr>
+            <td><strong>${escapeHtml(l.date)}</strong></td>
+            <td><strong>${escapeHtml(l.param)}</strong></td>
+            <td>${l.flag === 'Alterado' ? `<span class="val-alert">${escapeHtml(l.value)}</span>` : escapeHtml(l.value)}</td>
+            <td>${escapeHtml(l.ref || '—')}</td>
+            <td>${l.flag === 'Alterado' ? '⚠️ Fuera de rango' : '✔️ Normal'}</td>
+            <td><button type="button" class="btn-sm btn-danger" data-delete-lab="${escapeHtml(l.id)}">Borrar</button></td>
+          </tr>
+        `).join('');
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.style.display = 'block';
+        if (runtime.toastTimeout) clearTimeout(runtime.toastTimeout);
+        runtime.toastTimeout = setTimeout(() => { t.style.display = 'none'; }, 3200);
+      }
+
+      /* ==========================================================================
+         9. RELOJ EN TIEMPO REAL Y DISPARO AUTOMÁTICO DE ALARMAS
+         ========================================================================== */
+      function tickClock() {
+        const now = new Date();
+        const hhmm = getCurrentHHMM();
+        const dateStr = now.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+
+        document.getElementById('liveClock').textContent = hhmm;
+        document.getElementById('liveDate').textContent = dateStr;
+        document.getElementById('alarmClockDisplay').textContent = hhmm;
+        document.getElementById('launcherClockSubtitle').textContent = `${dateStr} • ${hhmm} hs`;
+
+        if (!runtime.userEditedVitalsTime) syncDeviceDateTime(false);
+
+        if (hhmm !== runtime.lastTriggeredMinute) {
+          runtime.lastTriggeredMinute = hhmm;
+          ensureDailyReset();
+          const dueMed = appState.medications.find(m => m.time === hhmm && m.status === 'pending');
+          if (dueMed && !runtime.activeAlarm) triggerAlarm(dueMed.id);
+
+          const nowMs = now.getTime();
+          for (const appt of appState.appointments) {
+            if (appt.status !== 'scheduled') continue;
+            const tDate = new Date(`${appt.date}T${appt.time}:00`);
+            if (isNaN(tDate.getTime())) continue;
+            const diffMin = Math.round((tDate.getTime() - nowMs) / 60000);
+            if (!Array.isArray(appt.triggeredKeys)) appt.triggeredKeys = [];
+            if (appt.reminderOffsetMin > 0 && diffMin === appt.reminderOffsetMin && !appt.triggeredKeys.includes('early')) {
+              appt.triggeredKeys.push('early');
+              saveState();
+              triggerAppointmentAlarm(appt.id, `Cita en ${appt.reminderOffsetMin} min`);
+              break;
+            }
+            if (diffMin === 0 && !appt.triggeredKeys.includes('exact')) {
+              appt.triggeredKeys.push('exact');
+              saveState();
+              triggerAppointmentAlarm(appt.id, 'Hora de su Cita Médica');
+              break;
+            }
+          }
+        }
+      }
+
+      /* ==========================================================================
+         10. ENLACE DE EVENTOS DE TODOS LOS MÓDULOS (DELEGACIÓN GLOBAL)
+         ========================================================================== */
+      function bindEvents() {
+        document.addEventListener('click', (e) => {
+          const navBtn = e.target.closest('[data-nav]');
+          if (navBtn) { navigateTo(navBtn.dataset.nav); return; }
+
+          const toggleMed = e.target.closest('[data-toggle-med]');
+          if (toggleMed) {
+            const med = appState.medications.find(m => m.id === toggleMed.dataset.toggleMed);
+            if (med) {
+              med.status = med.status === 'taken' ? 'pending' : 'taken';
+              med.lastActionDate = med.status === 'taken' ? getTodayKey() : '';
+              saveState();
+              showToast(med.status === 'taken' ? `✔️ ${med.name} tomada.` : `⏳ ${med.name} pendiente.`);
+            }
+            return;
+          }
+
+          const testMed = e.target.closest('[data-test-med]');
+          if (testMed) { triggerAlarm(testMed.dataset.testMed); return; }
+
+          const editMed = e.target.closest('[data-edit-med]');
+          if (editMed) {
+            const med = appState.medications.find(m => m.id === editMed.dataset.editMed);
+            if (med) {
+              document.getElementById('editingMedId').value = med.id;
+              document.getElementById('medName').value = med.name;
+              document.getElementById('medDose').value = med.dose;
+              document.getElementById('medTime').value = med.time;
+              document.getElementById('medShape').value = med.shape || 'round-white';
+              document.getElementById('medNote').value = med.note || '';
+              document.getElementById('medFormTitle').textContent = '✏️ Editar Medicamento';
+              document.getElementById('btnSubmitMed').textContent = 'Actualizar Medicamento';
+              document.getElementById('btnCancelEditMed').style.display = 'inline-flex';
+              document.getElementById('medForm').scrollIntoView({ behavior: 'smooth' });
+            }
+            return;
+          }
+
+          const delMed = e.target.closest('[data-delete-med]');
+          if (delMed) {
+            appState.medications = appState.medications.filter(m => m.id !== delMed.dataset.deleteMed);
+            saveState();
+            return;
+          }
+
+          const delVit = e.target.closest('[data-delete-vital]');
+          if (delVit) {
+            appState.vitals = appState.vitals.filter(v => v.id !== delVit.dataset.deleteVital);
+            saveState();
+            return;
+          }
+
+          const removeDx = e.target.closest('[data-remove-dx]');
+          if (removeDx) {
+            appState.patient.diagnoses.splice(Number(removeDx.dataset.removeDx), 1);
+            saveState();
+            return;
+          }
+
+          const presetDx = e.target.closest('[data-dx]');
+          if (presetDx) {
+            const val = presetDx.dataset.dx;
+            if (!appState.patient.diagnoses.includes(val)) {
+              appState.patient.diagnoses.push(val);
+              saveState();
+            }
+            return;
+          }
+
+          const testAppt = e.target.closest('[data-test-appt]');
+          if (testAppt) { triggerAppointmentAlarm(testAppt.dataset.testAppt, 'Prueba de Cita'); return; }
+
+          const toggleAppt = e.target.closest('[data-toggle-appt]');
+          if (toggleAppt) {
+            const a = appState.appointments.find(x => x.id === toggleAppt.dataset.toggleAppt);
+            if (a) { a.status = a.status === 'completed' ? 'scheduled' : 'completed'; saveState(); }
+            return;
+          }
+
+          const delAppt = e.target.closest('[data-delete-appt]');
+          if (delAppt) {
+            appState.appointments = appState.appointments.filter(a => a.id !== delAppt.dataset.deleteAppt);
+            saveState();
+            return;
+          }
+
+          const delPhoto = e.target.closest('[data-delete-photo]');
+          if (delPhoto) {
+            appState.photos = appState.photos.filter(p => p.id !== delPhoto.dataset.deletePhoto);
+            saveState();
+            return;
+          }
+
+          const delLab = e.target.closest('[data-delete-lab]');
+          if (delLab) {
+            appState.labs = appState.labs.filter(l => l.id !== delLab.dataset.deleteLab);
+            saveState();
+          }
+        });
+
+        document.getElementById('btnBrandHome').addEventListener('click', () => navigateTo('menu'));
+        document.getElementById('btnTopBackMenu').addEventListener('click', () => navigateTo('menu'));
+        document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
+
+        // Manual: Prueba de alarma
+        document.getElementById('btnTestAlarmFromManual').addEventListener('click', () => {
+          const med = getNextMedication();
+          if (med) triggerAlarm(med.id);
+          else showToast('Cargue primero un medicamento en el módulo Medicación.');
+        });
+
+        // Medicación: Confirmar / Posponer / Guardar
+        document.getElementById('btnConfirmNextMed').addEventListener('click', () => {
+          const med = getNextMedication();
+          if (!med) return;
+          med.status = 'taken';
+          med.lastActionDate = getTodayKey();
+          saveState();
+          showToast(`✔️ ${med.name} marcada como tomada.`);
+        });
+
+        document.getElementById('btnSnoozeNextMed').addEventListener('click', () => {
+          const med = getNextMedication();
+          if (!med) return;
+          if (runtime.snoozeTimeout) clearTimeout(runtime.snoozeTimeout);
+          runtime.snoozeTimeout = setTimeout(() => triggerAlarm(med.id), 10 * 60 * 1000);
+          showToast('💤 Alarma pospuesta 10 minutos.');
+        });
+
+        document.getElementById('btnCancelEditMed').addEventListener('click', () => {
+          document.getElementById('editingMedId').value = '';
+          document.getElementById('medForm').reset();
+          document.getElementById('medFormTitle').textContent = '➕ Agregar Medicamento a Receta';
+          document.getElementById('btnSubmitMed').textContent = '💾 Guardar Medicamento';
+          document.getElementById('btnCancelEditMed').style.display = 'none';
+        });
+
+        document.getElementById('medForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const editId = document.getElementById('editingMedId').value;
+          const name = document.getElementById('medName').value.trim();
+          const dose = document.getElementById('medDose').value.trim();
+          const time = document.getElementById('medTime').value;
+          const shape = document.getElementById('medShape').value;
+          const note = document.getElementById('medNote').value.trim();
+          const file = document.getElementById('medPhoto').files?.[0];
+          const photo = file ? await compressImageFile(file) : null;
+
+          if (editId) {
+            const m = appState.medications.find(x => x.id === editId);
+            if (m) {
+              Object.assign(m, { name, dose, time, shape, note });
+              if (photo) m.photo = photo;
+            }
+            document.getElementById('btnCancelEditMed').click();
+            saveState();
+            showToast('✏️ Medicamento actualizado.');
+            return;
+          }
+
+          appState.medications.push({
+            id: 'med-' + Date.now(),
+            name, dose, time, shape, photo, note,
+            status: 'pending', lastActionDate: ''
+          });
+          e.target.reset();
+          saveState();
+          showToast('💊 Medicamento guardado en Recetas.');
+        });
+
+        // Enfermero (Signos Vitales)
+        document.getElementById('btnSyncClock').addEventListener('click', () => {
+          syncDeviceDateTime(true);
+          showToast('⏱️ Hora sincronizada.');
+        });
+        document.getElementById('vitalDate').addEventListener('change', () => { runtime.userEditedVitalsTime = true; });
+        document.getElementById('vitalTime').addEventListener('change', () => { runtime.userEditedVitalsTime = true; });
+
+        document.getElementById('vitalsForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const spo2 = document.getElementById('vitalSpo2').value;
+          const glucose = document.getElementById('vitalGlucose').value;
+          const sys = document.getElementById('vitalSys').value;
+          const dia = document.getElementById('vitalDia').value;
+          const hr = document.getElementById('vitalHr').value;
+          const temp = document.getElementById('vitalTemp').value;
+
+          if (!spo2 && !glucose && !sys && !dia && !hr && !temp) {
+            showToast('⚠️ Ingrese al menos un parámetro vital.');
+            return;
+          }
+
+          appState.vitals.push({
+            id: 'vit-' + Date.now(),
+            date: document.getElementById('vitalDate').value || getTodayKey(),
+            time: document.getElementById('vitalTime').value || getCurrentHHMM(),
+            spo2: spo2 ? Number(spo2) : null,
+            glucose: glucose ? Number(glucose) : null,
+            glucoseContext: glucose ? document.getElementById('vitalGlucoseContext').value : '—',
+            sys: sys ? Number(sys) : null,
+            dia: dia ? Number(dia) : null,
+            hr: hr ? Number(hr) : null,
+            temp: temp ? Number(temp) : null,
+            condition: document.getElementById('vitalCondition').value.trim() || 'Sin observaciones'
+          });
+          appState.vitals.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+          ['vitalSpo2', 'vitalGlucose', 'vitalSys', 'vitalDia', 'vitalHr', 'vitalTemp', 'vitalCondition'].forEach(id => {
+            document.getElementById(id).value = '';
+          });
+          syncDeviceDateTime(true);
+          saveState();
+          showToast('✔️ Signos vitales registrados.');
+        });
+
+        // Paciente y Cuidador
+        document.getElementById('btnAddDiagnosis').addEventListener('click', () => {
+          const inp = document.getElementById('newDiagnosisInput');
+          const val = inp.value.trim();
+          if (val && !appState.patient.diagnoses.includes(val)) {
+            appState.patient.diagnoses.push(val);
+            inp.value = '';
+            saveState();
+          }
+        });
+
+        document.getElementById('btnSaveCaregiver').addEventListener('click', () => {
+          appState.patient.name = document.getElementById('patientName').value.trim();
+          appState.patient.age = document.getElementById('patientAgeYears').value.trim();
+          appState.patient.dni = document.getElementById('patientDni').value.trim();
+          appState.patient.blood = document.getElementById('patientBlood').value.trim();
+          appState.caregiver.name = document.getElementById('caregiverName').value.trim();
+          appState.caregiver.phone = document.getElementById('caregiverPhone').value.trim();
+          appState.caregiver.escalationDelaySec = Number(document.getElementById('escalationDelay').value) || 600;
+          saveState();
+          showToast('✔️ Ficha del paciente actualizada.');
+        });
+
+        document.getElementById('btnExportBackup').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `medialerta_respaldo_${getTodayKey()}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('💾 Respaldo descargado.');
+        });
+
+        document.getElementById('btnImportBackup').addEventListener('click', () => document.getElementById('importBackupInput').click());
+        document.getElementById('importBackupInput').addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              appState = normalizeState(JSON.parse(ev.target.result));
+              saveState();
+              showToast('✔️ Copia restaurada.');
+            } catch {
+              showToast('⚠️ Archivo JSON inválido.');
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        document.getElementById('btnRequestPermissions').addEventListener('click', () => {
+          startAlarmSound();
+          stopAlarmSound();
+          showToast('🔊 Motor de audio activado.');
+        });
+
+        document.getElementById('btnResetDaily').addEventListener('click', () => {
+          appState.medications.forEach(m => { m.status = 'pending'; m.lastActionDate = ''; });
+          saveState();
+          showToast('🔄 Tomas diarias reiniciadas.');
+        });
+
+        document.getElementById('btnClearAllData').addEventListener('click', () => {
+          if (!window.confirm('¿Borrar todos los registros y reiniciar de cero?')) return;
+          localStorage.removeItem(STORAGE_KEY);
+          appState = normalizeState({ patient: { diagnoses: [] } });
+          saveState();
+          showToast('🗑️ Sistema reiniciado.');
+        });
+
+        // Gráficas Vitales PDF y Compartir
+        document.getElementById('btnPrintHistoryPdf').addEventListener('click', () => window.print());
+        document.getElementById('btnShareSummary').addEventListener('click', async () => {
+          const last = appState.vitals[appState.vitals.length - 1];
+          const text = `Resumen MediAlerta Pro (${getTodayKey()}): Paciente ${appState.patient.name || '—'}. Últimos vitales: PA ${last?.sys || '—'}/${last?.dia || '—'} mmHg, SpO₂ ${last?.spo2 || '—'}%, Glucosa ${last?.glucose || '—'} mg/dL.`;
+          if (navigator.share) {
+            try { await navigator.share({ title: 'Historia Clínica', text }); return; } catch {}
+          }
+          if (navigator.clipboard) {
+            await navigator.clipboard.writeText(text);
+            showToast('📋 Resumen copiado al portapapeles.');
+          }
+        });
+
+        // Esquema Terapéutico / Constancias
+        document.getElementById('btnRefreshCert').addEventListener('click', () => {
+          renderCertificatePreview();
+          showToast('📋 Constancia actualizada.');
+        });
+        document.getElementById('btnPrintCertPdf').addEventListener('click', () => window.print());
+
+        // Fotos e Informes
+        document.getElementById('clinicalPhotoForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const file = document.getElementById('docPhotoFile').files?.[0];
+          if (!file) return;
+          const dataUrl = await compressImageFile(file, 640, 0.8);
+          appState.photos.push({
+            id: 'pho-' + Date.now(),
+            title: document.getElementById('docPhotoTitle').value.trim(),
+            category: document.getElementById('docPhotoCategory').value,
+            date: getTodayKey(),
+            dataUrl
+          });
+          e.target.reset();
+          saveState();
+          showToast('🩻 Imagen guardada en el archivo.');
+        });
+
+        // Citas
+        document.getElementById('appointmentForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          appState.appointments.push({
+            id: 'appt-' + Date.now(),
+            category: document.getElementById('apptCategory').value,
+            title: document.getElementById('apptTitle').value.trim(),
+            location: document.getElementById('apptLocation').value.trim(),
+            date: document.getElementById('apptDate').value,
+            time: document.getElementById('apptTime').value,
+            reminderOffsetMin: Number(document.getElementById('apptReminderOffset').value) || 0,
+            prep: document.getElementById('apptPrep').value.trim(),
+            status: 'scheduled',
+            triggeredKeys: []
+          });
+          e.target.reset();
+          document.getElementById('apptDate').value = getRelativeDateStr(1);
+          saveState();
+          showToast('🗓️ Cita médica agendada.');
+        });
+
+        // Epicrisis
+        document.getElementById('btnSaveEpicrisis').addEventListener('click', () => {
+          appState.epicrisis = {
+            admissionReason: document.getElementById('epiAdmissionReason').value.trim(),
+            dischargeStatus: document.getElementById('epiDischargeStatus').value.trim(),
+            evolutionText: document.getElementById('epiEvolutionText').value.trim(),
+            updatedAt: getTodayKey()
+          };
+          saveState();
+          showToast('📄 Epicrisis guardada.');
+        });
+        document.getElementById('btnPrintEpicrisisPdf').addEventListener('click', () => window.print());
+
+        // Laboratorio
+        document.getElementById('labForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          appState.labs.push({
+            id: 'lab-' + Date.now(),
+            date: document.getElementById('labDate').value || getTodayKey(),
+            param: document.getElementById('labParam').value.trim(),
+            value: document.getElementById('labValue').value.trim(),
+            ref: document.getElementById('labRef').value.trim(),
+            flag: document.getElementById('labFlag').value
+          });
+          e.target.reset();
+          document.getElementById('labDate').value = getTodayKey();
+          saveState();
+          showToast('🧪 Resultado de laboratorio registrado.');
+        });
+
+        // Overlay Alarma
+        document.getElementById('alarmPrimaryActionBtn').addEventListener('click', () => {
+          if (runtime.activeAlarm?.type === 'medication') {
+            const med = appState.medications.find(m => m.id === runtime.activeAlarm.id);
+            if (med) { med.status = 'taken'; med.lastActionDate = getTodayKey(); }
+          }
+          closeAlarmOverlay();
+          saveState();
+          showToast('✔️ Confirmado.');
+        });
+
+        document.getElementById('alarmSnoozeActionBtn').addEventListener('click', () => {
+          const copy = runtime.activeAlarm ? { ...runtime.activeAlarm } : null;
+          closeAlarmOverlay();
+          if (copy) {
+            if (runtime.snoozeTimeout) clearTimeout(runtime.snoozeTimeout);
+            runtime.snoozeTimeout = setTimeout(() => {
+              if (copy.type === 'medication') triggerAlarm(copy.id);
+              else triggerAppointmentAlarm(copy.id, 'Cita pospuesta');
+            }, 10 * 60 * 1000);
+          }
+          showToast('💤 Pospuesto 10 minutos.');
+        });
+      }
+
+      // Arranque inicial del sistema
+      initTheme();
+      bindEvents();
+      ensureDailyReset();
+      syncDeviceDateTime(true);
+      document.getElementById('apptDate').value = getRelativeDateStr(1);
+      document.getElementById('labDate').value = getTodayKey();
+      renderAll();
+      tickClock();
+      setInterval(tickClock, 1000);
+      initSQLiteDatabase();
+    })();
+  </script>
+</body>
+</html>
